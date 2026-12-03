@@ -37,7 +37,6 @@ export function Products() {
     e.target.value = '';
     if (!file) return;
     try {
-      setF((x) => ({ ...x }));
       const src = await imageToDataUrl(file);
       setF((x) => ({ ...x, photo: src }));
     } catch {
@@ -119,8 +118,12 @@ export function Products() {
           <Thumb name={f.name || '?'} photo={f.photo} size={72} />
           <div className="stack grow">
             <label className="btn secondary small">
-              <Icon name="camera" size={16} /> Prendre ou choisir une photo
+              <Icon name="camera" size={16} /> Prendre une photo
               <input type="file" accept="image/*" capture="environment" hidden onChange={onPhoto} />
+            </label>
+            <label className="btn secondary small">
+              <Icon name="image" size={16} /> Choisir dans la galerie
+              <input type="file" accept="image/*" hidden onChange={onPhoto} />
             </label>
             {f.photo && <Button small variant="ghost" onClick={() => setF({ ...f, photo: '' })}>Retirer la photo</Button>}
           </div>
@@ -141,12 +144,7 @@ export function Products() {
 
       <Card title="Catalogue" right={<span className="muted">{plural(products.length, 'produit', 'produits')}</span>}>
         {!products.length ? (
-          <>
-            <Empty>Aucun produit pour l'instant. Ajoutez le premier ci-dessus.</Empty>
-            <Button block icon="plus" onClick={() => actions.seedProducts().then(() => toast('Produits d\'exemple ajoutés'))}>
-              Ajouter des produits d'exemple
-            </Button>
-          </>
+          <Empty>Aucun produit pour l'instant. Ajoutez le premier ci-dessus.</Empty>
         ) : (
           products.map((p) => (
             <div className="row" key={p.id}>

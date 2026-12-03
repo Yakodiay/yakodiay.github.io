@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { sb } from '../lib/supabase.js';
-import { DEFAULT_MESSAGES, errMsg, fmtTime } from '../lib/format.js';
+import { DEFAULT_MESSAGES, errMsg, fmtTime, messageTemplate } from '../lib/format.js';
 import { exportCustomers, exportProducts, exportSales } from '../lib/exports.js';
 import { Button, ErrorText, Field, Icon, Sheet, useToast } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
@@ -31,9 +31,9 @@ function Settings({ onClose }) {
     phone: (shop && shop.phone) || '',
     address: (shop && shop.address) || '',
     receipt_note: (shop && shop.receipt_note) || '',
-    msg_receipt: (shop && shop.msg_receipt) || DEFAULT_MESSAGES.msg_receipt,
-    msg_client: (shop && shop.msg_client) || DEFAULT_MESSAGES.msg_client,
-    msg_prospect: (shop && shop.msg_prospect) || DEFAULT_MESSAGES.msg_prospect,
+    msg_receipt: messageTemplate(shop, 'msg_receipt'),
+    msg_client: messageTemplate(shop, 'msg_client'),
+    msg_prospect: messageTemplate(shop, 'msg_prospect'),
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -50,18 +50,6 @@ function Settings({ onClose }) {
     }
     setBusy(false);
   }
-  async function wipe() {
-    if (!window.confirm('Effacer TOUTES les ventes, clientes, prospects, produits et l\'équipe de ce compte ?')) return;
-    if (!window.confirm('Dernière confirmation : cette action est définitive. Continuer ?')) return;
-    try {
-      await actions.resetShop();
-      toast('Données effacées');
-      onClose();
-    } catch (e) {
-      setErr(errMsg(e));
-    }
-  }
-
   return (
     <Sheet title="Réglages" onClose={onClose}>
       <h4 className="sub">Votre boutique (affiché sur les reçus)</h4>
@@ -72,13 +60,14 @@ function Settings({ onClose }) {
 
       <h4 className="sub">Messages WhatsApp automatiques</h4>
       <p className="muted small">
+        Ces messages sont proposés quand vous écrivez à une cliente ; vous pouvez encore les modifier juste avant l'envoi.
         Ces mots sont remplacés automatiquement : <code>{'{cliente}'}</code> <code>{'{boutique}'}</code>{' '}
         <code>{'{recu}'}</code> <code>{'{montant}'}</code> <code>{'{interet}'}</code>
       </p>
       <Field label="Envoi du reçu"><textarea rows={3} value={f.msg_receipt} onChange={set('msg_receipt')} /></Field>
       <Field label="Relance d'une cliente"><textarea rows={3} value={f.msg_client} onChange={set('msg_client')} /></Field>
       <Field label="Relance d'un prospect"><textarea rows={3} value={f.msg_prospect} onChange={set('msg_prospect')} /></Field>
-      <button type="button" className="link muted" onClick={() => setF({ ...f, ...DEFAULT_MESSAGES })}>Revenir aux messages d'origine</button>
+      <button type="button" className="link muted" onClick={() => setF({ ...f, ...DEFAULT_MESSAGES })}>Revenir aux messages proposés</button>
 
       <ErrorText>{err}</ErrorText>
       <Button variant="primary" block busy={busy} onClick={save}>Enregistrer</Button>
@@ -92,7 +81,6 @@ function Settings({ onClose }) {
 
       <h4 className="sub">Compte</h4>
       <Button block icon="logout" onClick={() => sb.auth.signOut()}>Se déconnecter</Button>
-      <Button block variant="danger-ghost" onClick={wipe}>Effacer toutes les données du compte</Button>
     </Sheet>
   );
 }

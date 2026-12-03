@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useShop } from '../lib/store.jsx';
-import { errMsg, fillMessage, fmt, fmtDate, fmtTime, paymentLabel, prettyPhone, receiptNo, waLink } from '../lib/format.js';
+import { errMsg, fillMessage, fmt, fmtDate, fmtTime, paymentLabel, prettyPhone, receiptNo } from '../lib/format.js';
 import { buildReceiptPdf, downloadFile, shareReceipt } from '../lib/receipt.js';
-import { Button, ErrorText, Pill, Sheet, useToast } from './ui.jsx';
+import { Button, ErrorText, Pill, Sheet, WhatsAppComposer, useToast } from './ui.jsx';
 
 export function ReceiptSheet({ sale: initial, onClose }) {
   const { shop, sales, actions } = useShop();
@@ -88,11 +88,7 @@ export function ReceiptSheet({ sale: initial, onClose }) {
             Envoyer le reçu PDF
           </Button>
         )}
-        {sale.customer_phone && (
-          <a className="btn whatsapp block" href={waLink(sale.customer_phone, message)} target="_blank" rel="noopener noreferrer">
-            Ouvrir la discussion WhatsApp
-          </a>
-        )}
+        {sale.customer_phone && <WhatsAppComposer phone={sale.customer_phone} initial={message} label="Ouvrir la discussion WhatsApp" />}
         {!sale.pending && (
           <Button block icon="download" busy={busy === 'dl'} onClick={download}>Télécharger le PDF</Button>
         )}

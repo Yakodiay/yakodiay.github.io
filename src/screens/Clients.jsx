@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
-import { DAY, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, plural, prettyPhone, receiptNo, todayIso, waLink } from '../lib/format.js';
-import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast } from '../components/ui.jsx';
+import { DAY, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, plural, prettyPhone, receiptNo, todayIso } from '../lib/format.js';
+import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, WhatsAppComposer, useToast } from '../components/ui.jsx';
 
 function statsFor(c, sales) {
   const mine = sales.filter((s) => s.customer_id === c.id && s.status === 'paid');
@@ -60,10 +60,8 @@ function ClientDetail({ client, onBack, openReceipt }) {
       <div className="stack">
         <Button variant="primary" block busy={busy} onClick={save}>Enregistrer la fiche</Button>
         {client.phone && (
-          <a className="btn whatsapp block" target="_blank" rel="noopener noreferrer"
-            href={waLink(client.phone, fillMessage(shop, 'msg_client', { cliente: client.name }))}>
-            Message de relance WhatsApp
-          </a>
+          <WhatsAppComposer phone={client.phone} label="Envoyer la relance WhatsApp"
+            initial={fillMessage(shop, 'msg_client', { cliente: client.name })} />
         )}
       </div>
       <h4 className="sub">Historique des achats</h4>
@@ -152,10 +150,8 @@ function ProspectDetail({ p, onBack, goSell }) {
       <div className="stack">
         <Button variant="primary" block onClick={save}>Enregistrer</Button>
         {p.phone && (
-          <a className="btn whatsapp block" target="_blank" rel="noopener noreferrer"
-            href={waLink(p.phone, fillMessage(shop, 'msg_prospect', { cliente: p.name, interet: p.interest || 'nos produits' }))}>
-            Message de relance WhatsApp
-          </a>
+          <WhatsAppComposer phone={p.phone} label="Envoyer la relance WhatsApp"
+            initial={fillMessage(shop, 'msg_prospect', { cliente: p.name, interet: p.interest || 'nos produits' })} />
         )}
         <Button block icon="sale" onClick={() => goSell({ name: p.name, phone: p.phone || '' })}>Conclure une vente</Button>
         <Button block variant="danger-ghost" icon="trash" onClick={del}>Supprimer le prospect</Button>

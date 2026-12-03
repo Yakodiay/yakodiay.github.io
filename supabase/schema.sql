@@ -20,11 +20,11 @@ alter table public.shops add column if not exists address text not null default 
 alter table public.shops add column if not exists receipt_note text not null default 'Merci pour votre achat !';
 -- Messages WhatsApp automatiques (modifiables dans Réglages)
 alter table public.shops add column if not exists msg_receipt text not null default
-  'Bonjour {cliente}, merci pour votre achat chez {boutique} ! Voici votre reçu {recu} d''un montant de {montant}. À très bientôt.';
+  'Bonjour {cliente} 😊 Merci pour votre achat chez {boutique} ! Voici votre reçu n° {recu} d''un montant de {montant}. Au plaisir de vous revoir très bientôt !';
 alter table public.shops add column if not exists msg_client text not null default
-  'Bonjour {cliente}, c''est {boutique}. Cela fait un moment que nous ne vous avons pas vue ! Nous avons de nouveaux produits : souhaitez-vous que je vous les présente ?';
+  'Bonjour {cliente}, j''espère que vous allez bien ! C''est {boutique}. Cela fait un moment qu''on ne vous a pas vue : nous avons reçu de nouveaux articles qui pourraient vous plaire. Voulez-vous que je vous envoie des photos ?';
 alter table public.shops add column if not exists msg_prospect text not null default
-  'Bonjour {cliente}, c''est {boutique}. Ce fut un plaisir d''échanger avec vous. Souhaitez-vous que je vous présente nos produits plus en détail ?';
+  'Bonjour {cliente}, c''est {boutique}. Merci encore pour notre échange au sujet de {interet} ! C''est toujours disponible : souhaitez-vous que je vous le réserve ?';
 
 -- ---------------------------------------------------------------------
 -- Produits

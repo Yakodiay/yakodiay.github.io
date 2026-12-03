@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { configured, sb } from '../lib/supabase.js';
-import { Button, ErrorText, Field } from '../components/ui.jsx';
+import { Button, ErrorText, Field, PasswordInput } from '../components/ui.jsx';
 
 function authError(e) {
   const m = ((e && e.message) || '').toLowerCase();
@@ -71,7 +71,7 @@ export function Login() {
           <input type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contact@maboutique.sn" autoComplete="email" />
         </Field>
         <Field label="Mot de passe">
-          <input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder="Au moins 6 caractères" autoComplete={signup ? 'new-password' : 'current-password'} />
+          <PasswordInput value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder="Au moins 6 caractères" autoComplete={signup ? 'new-password' : 'current-password'} />
         </Field>
         <ErrorText>{err}</ErrorText>
         {ok && <div className="okmsg">{ok}</div>}
@@ -104,7 +104,7 @@ export function NewPasswordSheet({ onDone }) {
         <div className="sheet-head"><h3>Nouveau mot de passe</h3></div>
         <div className="sheet-body">
           <Field label="Choisissez un nouveau mot de passe">
-            <input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="new-password" autoFocus />
+            <PasswordInput value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="new-password" autoFocus />
           </Field>
           <ErrorText>{err}</ErrorText>
           <Button variant="primary" block busy={busy} type="submit">Enregistrer</Button>

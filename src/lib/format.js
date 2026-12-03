@@ -114,14 +114,29 @@ export function initials(name) {
 }
 
 export const DEFAULT_MESSAGES = {
-  msg_receipt: "Bonjour {cliente}, merci pour votre achat chez {boutique} ! Voici votre reçu {recu} d'un montant de {montant}. À très bientôt.",
-  msg_client: "Bonjour {cliente}, c'est {boutique}. Cela fait un moment que nous ne vous avons pas vue ! Nous avons de nouveaux produits : souhaitez-vous que je vous les présente ?",
-  msg_prospect: "Bonjour {cliente}, c'est {boutique}. Ce fut un plaisir d'échanger avec vous. Souhaitez-vous que je vous présente nos produits plus en détail ?",
+  msg_receipt:
+    "Bonjour {cliente} 😊 Merci pour votre achat chez {boutique} ! Voici votre reçu n° {recu} d'un montant de {montant}. Au plaisir de vous revoir très bientôt !",
+  msg_client:
+    "Bonjour {cliente}, j'espère que vous allez bien ! C'est {boutique}. Cela fait un moment qu'on ne vous a pas vue : nous avons reçu de nouveaux articles qui pourraient vous plaire. Voulez-vous que je vous envoie des photos ?",
+  msg_prospect:
+    "Bonjour {cliente}, c'est {boutique}. Merci encore pour notre échange au sujet de {interet} ! C'est toujours disponible : souhaitez-vous que je vous le réserve ?",
 };
+
+// Anciennes phrases par défaut : remplacées automatiquement par les nouvelles
+const OLD_DEFAULTS = [
+  "Bonjour {cliente}, merci pour votre achat chez {boutique} ! Voici votre reçu {recu} d'un montant de {montant}. À très bientôt.",
+  "Bonjour {cliente}, c'est {boutique}. Cela fait un moment que nous ne vous avons pas vue ! Nous avons de nouveaux produits : souhaitez-vous que je vous les présente ?",
+  "Bonjour {cliente}, c'est {boutique}. Ce fut un plaisir d'échanger avec vous. Souhaitez-vous que je vous présente nos produits plus en détail ?",
+];
+
+/** Le message choisi par la boutique (ou le message par défaut). */
+export function messageTemplate(shop, key) {
+  const t = shop && shop[key];
+  return !t || OLD_DEFAULTS.includes(t) ? DEFAULT_MESSAGES[key] : t;
+}
 
 /** Remplace {cliente}, {boutique}, {recu}, {montant}, {interet} dans un message. */
 export function fillMessage(shop, key, vars) {
-  const tpl = (shop && shop[key]) || DEFAULT_MESSAGES[key];
   const all = { boutique: (shop && shop.company) || 'notre boutique', ...vars };
-  return tpl.replace(/\{(\w+)\}/g, (m, k) => (all[k] != null ? String(all[k]) : m));
+  return messageTemplate(shop, key).replace(/\{(\w+)\}/g, (m, k) => (all[k] != null ? String(all[k]) : m));
 }

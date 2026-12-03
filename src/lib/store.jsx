@@ -5,15 +5,6 @@ import { isNetworkError, normPhone, uuid } from './format.js';
 const ShopCtx = createContext(null);
 export const useShop = () => useContext(ShopCtx);
 
-export const SAMPLE_PRODUCTS = [
-  { name: 'Assaisonnement 100 g', price: 1000, barcode: '6111000000011', stock: 60 },
-  { name: 'Gingembre moulu 250 g', price: 1500, barcode: '6111000000028', stock: 40 },
-  { name: 'Bissap 1 L', price: 2000, barcode: '6111000000035', stock: 30 },
-  { name: 'Savon noir 500 g', price: 2500, barcode: '6111000000042', stock: 25 },
-  { name: 'Piment en poudre 100 g', price: 800, barcode: '6111000000059', stock: 3 },
-  { name: 'Ndambé en sachet 500 g', price: 1800, barcode: '6111000000066', stock: null },
-];
-
 const EMPTY = { shop: null, products: [], customers: [], prospects: [], staff: [], sales: [], moves: [] };
 
 async function q(promise) {
@@ -259,7 +250,6 @@ export function ShopProvider({ user, children }) {
       },
       deleteProduct: (id) => after(() => q(sb.from('products').update({ archived: true }).eq('id', id))),
       restock: (id, qty) => after(() => q(sb.rpc('restock', { p_product_id: id, p_qty: qty }))),
-      seedProducts: () => after(() => q(sb.from('products').insert(SAMPLE_PRODUCTS))),
       updateCustomer: (id, f) => after(() => q(sb.from('customers').update(f).eq('id', id))),
       addProspect: (p) =>
         after(() =>
@@ -290,7 +280,6 @@ export function ShopProvider({ user, children }) {
       },
       updateShop: (f) =>
         after(() => q(sb.from('shops').update({ ...f, updated_at: new Date().toISOString() }).eq('user_id', user.id))),
-      resetShop: () => after(() => q(sb.rpc('reset_shop'))),
     }),
     [after, reload, flushPending, savePending, user.id],
   );

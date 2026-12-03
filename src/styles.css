@@ -283,3 +283,12 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--v
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Mot de passe visible / masqué */
+.pwd { position: relative; }
+.pwd input { padding-right: 48px; }
+.pwd .icon-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+/* Message WhatsApp modifiable */
+.wa-compose { background: #eefaf3; border: 1px solid #cdeedb; border-radius: 14px; padding: 12px; }
+.wa-compose textarea { background: #fff; margin-bottom: 8px; }
+.wa-row { display: flex; flex-direction: column; gap: 4px; }

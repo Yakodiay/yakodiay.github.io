@@ -23,6 +23,9 @@ const PATHS = {
   back: 'M15 18l-6-6 6-6',
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
   refresh: 'M23 4v6h-6M1 20v-6h6M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15',
+  image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01',
+  eye: 'M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  eyeoff: 'M17.9 17.9A10.4 10.4 0 0 1 12 19C5 19 1 12 1 12a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A9.9 9.9 0 0 1 12 4c7 0 11 8 11 8a18.6 18.6 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M1 1l22 22',
   alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
 };
 export function Icon({ name, size = 20, ...rest }) {
@@ -144,6 +147,41 @@ export function Thumb({ name, photo, size = 48 }) {
   return (
     <div className="thumb letter" style={{ width: size, height: size, background: `hsl(${h} 45% 92%)`, color: `hsl(${h} 45% 32%)` }}>
       {String(name || '?').trim().charAt(0).toUpperCase()}
+    </div>
+  );
+}
+
+/** Champ mot de passe avec bouton pour l'afficher ou le masquer. */
+export function PasswordInput({ value, onChange, ...rest }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="pwd">
+      <input type={show ? 'text' : 'password'} value={value} onChange={onChange} {...rest} />
+      <button type="button" className="icon-btn" onClick={() => setShow(!show)}
+        aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} aria-pressed={show}>
+        <Icon name={show ? 'eyeoff' : 'eye'} size={18} />
+      </button>
+    </div>
+  );
+}
+
+/** Message WhatsApp proposé, modifiable avant l'envoi. */
+export function WhatsAppComposer({ phone, initial, label = 'Envoyer sur WhatsApp' }) {
+  const [text, setText] = useState(initial);
+  useEffect(() => setText(initial), [initial]);
+  const d = String(phone || '').replace(/\D/g, '');
+  const num = d.length === 9 ? '221' + d : d;
+  return (
+    <div className="wa-compose">
+      <span className="field-label">Message WhatsApp (modifiable)</span>
+      <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="wa-row">
+        {text !== initial && <button type="button" className="link muted" onClick={() => setText(initial)}>Remettre le message proposé</button>}
+        <a className="btn whatsapp block" target="_blank" rel="noopener noreferrer"
+          href={'https://wa.me/' + num + '?text=' + encodeURIComponent(text)}>
+          <Icon name="chat" size={18} /> {label}
+        </a>
+      </div>
     </div>
   );
 }
