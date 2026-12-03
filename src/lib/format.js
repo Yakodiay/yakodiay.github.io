@@ -1,0 +1,127 @@
+export const PAYMENTS = [
+  { id: 'especes', label: 'Espèces' },
+  { id: 'wave', label: 'Wave' },
+  { id: 'orange_money', label: 'Orange Money' },
+  { id: 'free_money', label: 'Free Money' },
+  { id: 'carte', label: 'Carte' },
+  { id: 'credit', label: 'À crédit' },
+];
+export const paymentLabel = (id) => (PAYMENTS.find((p) => p.id === id) || { label: id || '—' }).label;
+
+export const DAY = 86400000;
+
+export function fmt(n) {
+  return (Number(n) || 0).toLocaleString('fr-FR').replace(/[  ]/g, ' ') + ' FCFA';
+}
+export function fmtDate(ts) {
+  return new Date(ts).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+export function fmtTime(ts) {
+  return new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+}
+export function dayKey(ts) {
+  const d = new Date(ts);
+  return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+}
+export function dayLabel(ts) {
+  return dayKey(ts) === dayKey(Date.now())
+    ? "Aujourd'hui"
+    : new Date(ts).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+export function todayIso() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+export function fmtIso(s) {
+  return s ? s.split('-').reverse().join('/') : '';
+}
+export function receiptNo(sale) {
+  if (!sale || !sale.number) return 'En attente';
+  return 'REC-' + new Date(sale.created_at).getFullYear() + '-' + String(sale.number).padStart(4, '0');
+}
+
+/** Chiffres uniquement ; un numéro sénégalais à 9 chiffres reçoit l'indicatif 221. */
+export function normPhone(p) {
+  const d = String(p || '').replace(/\D/g, '');
+  if (!d) return '';
+  return d.length === 9 ? '221' + d : d;
+}
+export function prettyPhone(p) {
+  const d = normPhone(p);
+  if (!d) return '';
+  if (d.startsWith('221') && d.length === 12) {
+    const l = d.slice(3);
+    return l.slice(0, 2) + ' ' + l.slice(2, 5) + ' ' + l.slice(5, 7) + ' ' + l.slice(7);
+  }
+  return '+' + d;
+}
+export function waLink(phone, text) {
+  return 'https://wa.me/' + normPhone(phone) + '?text=' + encodeURIComponent(text);
+}
+export function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+export function plural(n, one, many) {
+  return n + ' ' + (n > 1 ? many : one);
+}
+
+export function errMsg(e) {
+  const m = (e && (e.message || e.error_description)) || String(e || '');
+  if (/fetch|network|Load failed/i.test(m)) return 'Pas de connexion internet. Réessayez.';
+  if (/duplicate key.*barcode/i.test(m)) return 'Ce code-barres est déjà utilisé par un autre produit.';
+  if (/duplicate key/i.test(m)) return 'Cet élément existe déjà.';
+  return m || 'Une erreur est survenue.';
+}
+export function isNetworkError(e) {
+  const m = (e && e.message) || '';
+  return (typeof navigator !== 'undefined' && navigator.onLine === false) || /fetch|network|Load failed/i.test(m);
+}
+
+/** Réduit une photo à 320 px et la renvoie en data URL JPEG. */
+export function imageToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const r = Math.min(1, 320 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * r);
+        c.height = Math.round(img.height * r);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export function initials(name) {
+  return String(name || '?')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
+}
+
+export const DEFAULT_MESSAGES = {
+  msg_receipt: "Bonjour {cliente}, merci pour votre achat chez {boutique} ! Voici votre reçu {recu} d'un montant de {montant}. À très bientôt.",
+  msg_client: "Bonjour {cliente}, c'est {boutique}. Cela fait un moment que nous ne vous avons pas vue ! Nous avons de nouveaux produits : souhaitez-vous que je vous les présente ?",
+  msg_prospect: "Bonjour {cliente}, c'est {boutique}. Ce fut un plaisir d'échanger avec vous. Souhaitez-vous que je vous présente nos produits plus en détail ?",
+};
+
+/** Remplace {cliente}, {boutique}, {recu}, {montant}, {interet} dans un message. */
+export function fillMessage(shop, key, vars) {
+  const tpl = (shop && shop[key]) || DEFAULT_MESSAGES[key];
+  const all = { boutique: (shop && shop.company) || 'notre boutique', ...vars };
+  return tpl.replace(/\{(\w+)\}/g, (m, k) => (all[k] != null ? String(all[k]) : m));
+}

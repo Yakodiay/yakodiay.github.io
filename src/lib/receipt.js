@@ -1,0 +1,126 @@
+import { fmt, fmtDate, fmtTime, paymentLabel, prettyPhone, receiptNo } from './format.js';
+
+// Les polices standard du PDF ne connaissent que l'alphabet latin
+const clean = (s) =>
+  String(s == null ? '' : s)
+    .replace(/[  ]/g, ' ')
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
+
+/** Fabrique le reçu au format ticket (80 mm) et renvoie un File PDF. */
+export async function buildReceiptPdf(sale, shop) {
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const items = sale.sale_items || [];
+  const W = 226; // 80 mm
+  const M = 14;
+  const H = 250 + items.length * 30 + (shop && shop.receipt_note ? 30 : 0);
+  const page = doc.addPage([W, H]);
+  const brand = rgb(0.655, 0.063, 0.235);
+  const muted = rgb(0.42, 0.39, 0.45);
+  let y = H - 28;
+
+  const text = (s, x, size, f = font, color = rgb(0.11, 0.1, 0.13)) =>
+    page.drawText(clean(s), { x, y, size, font: f, color });
+  const right = (s, size, f = font) => {
+    const w = f.widthOfTextAtSize(clean(s), size);
+    page.drawText(clean(s), { x: W - M - w, y, size, font: f });
+  };
+  const center = (s, size, f = font, color) => {
+    const w = f.widthOfTextAtSize(clean(s), size);
+    text(s, (W - w) / 2, size, f, color);
+  };
+  const wrap = (s, size, maxW, f = font) => {
+    const words = clean(s).split(' ');
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const t = cur ? cur + ' ' + w : w;
+      if (f.widthOfTextAtSize(t, size) > maxW && cur) {
+        lines.push(cur);
+        cur = w;
+      } else cur = t;
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  };
+  const rule = () => {
+    page.drawLine({ start: { x: M, y: y + 4 }, end: { x: W - M, y: y + 4 }, thickness: 0.6, color: rgb(0.85, 0.83, 0.87) });
+    y -= 10;
+  };
+
+  center((shop && shop.company) || 'Yakodiay', 14, bold, brand);
+  y -= 14;
+  if (shop && shop.address) { center(shop.address, 8, font, muted); y -= 11; }
+  if (shop && shop.phone) { center('Tél. ' + shop.phone, 8, font, muted); y -= 11; }
+  y -= 6;
+  rule();
+  text('Reçu de paiement', M, 10, bold);
+  right(receiptNo(sale), 10, bold);
+  y -= 13;
+  text(fmtDate(sale.created_at) + ' à ' + fmtTime(sale.created_at), M, 8, font, muted);
+  y -= 12;
+  text('Cliente : ' + sale.customer_name + (sale.customer_phone ? ' - ' + prettyPhone(sale.customer_phone) : ''), M, 8, font, muted);
+  y -= 12;
+  if (sale.staff_name) { text('Vendeuse : ' + sale.staff_name, M, 8, font, muted); y -= 12; }
+  y -= 4;
+  rule();
+
+  for (const it of items) {
+    const lines = wrap(it.name, 9, W - 2 * M - 70);
+    lines.forEach((l, i) => {
+      text(l, M, 9, i === 0 ? bold : font);
+      if (i === 0) right(fmt(it.line_total), 9);
+      y -= 11;
+    });
+    text(it.qty + ' x ' + fmt(it.unit_price), M, 8, font, muted);
+    y -= 15;
+  }
+  rule();
+  text('TOTAL', M, 12, bold);
+  right(fmt(sale.total), 12, bold);
+  y -= 15;
+  text('Payé par : ' + paymentLabel(sale.payment_method), M, 8, font, muted);
+  y -= 12;
+  if (sale.status === 'cancelled') { text('VENTE ANNULÉE', M, 10, bold, brand); y -= 14; }
+  y -= 8;
+  if (shop && shop.receipt_note) {
+    wrap(shop.receipt_note, 8, W - 2 * M).forEach((l) => { center(l, 8, font, muted); y -= 11; });
+  }
+  center('Reçu généré avec Yakodiay', 6, font, muted);
+  const bottom = Math.max(0, y - 16);
+  page.setMediaBox(0, bottom, W, H - bottom);
+  page.setCropBox(0, bottom, W, H - bottom);
+
+  const bytes = await doc.save();
+  return new File([bytes], 'Recu-' + receiptNo(sale) + '.pdf', { type: 'application/pdf' });
+}
+
+export function downloadFile(file) {
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/** Partage le PDF (WhatsApp, etc.) si le téléphone le permet, sinon le télécharge. */
+export async function shareReceipt(sale, shop, message) {
+  const file = await buildReceiptPdf(sale, shop);
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], text: message, title: file.name });
+      return 'shared';
+    } catch (e) {
+      if (e && e.name === 'AbortError') return 'aborted';
+    }
+  }
+  downloadFile(file);
+  return 'downloaded';
+}

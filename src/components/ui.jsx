@@ -1,0 +1,149 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+
+// ---------- Icônes (traits simples, 24 px) ----------
+const PATHS = {
+  sale: 'M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2M10 21h.01M17 21h.01',
+  chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  users: 'M16 20v-1.5A3.5 3.5 0 0 0 12.5 15h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.2a3.5 3.5 0 0 1 0 6.6',
+  box: 'M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8',
+  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  scan: 'M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M11 8v8M14 8v8M17 8v8',
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  x: 'M18 6 6 18M6 6l12 12',
+  check: 'M20 6 9 17l-5-5',
+  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+  share: 'M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13',
+  download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  chat: 'M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.5 8.5 0 0 1 9 8.5z',
+  camera: 'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6',
+  edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  back: 'M15 18l-6-6 6-6',
+  logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  refresh: 'M23 4v6h-6M1 20v-6h6M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15',
+  alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+};
+export function Icon({ name, size = 20, ...rest }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+// ---------- Blocs de base ----------
+export function Card({ title, right, children, className = '', ...rest }) {
+  return (
+    <section className={'card ' + className} {...rest}>
+      {(title || right) && (
+        <div className="card-head">
+          {title && <h2>{title}</h2>}
+          {right}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Button({ variant = 'secondary', icon, children, block, small, busy, className = '', ...rest }) {
+  return (
+    <button
+      className={['btn', variant, block && 'block', small && 'small', className].filter(Boolean).join(' ')}
+      disabled={busy || rest.disabled}
+      {...rest}
+    >
+      {busy ? <span className="spinner" /> : icon && <Icon name={icon} size={small ? 16 : 18} />}
+      {children}
+    </button>
+  );
+}
+
+export function Field({ label, hint, children }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  );
+}
+
+export const Pill = ({ tone = 'neutral', children }) => <span className={'pill ' + tone}>{children}</span>;
+export const Empty = ({ children }) => <div className="empty">{children}</div>;
+export const ErrorText = ({ children }) => (children ? <div className="err" role="alert">{children}</div> : null);
+
+export function Segmented({ value, options, onChange }) {
+  return (
+    <div className="seg" role="tablist">
+      {options.map((o) => (
+        <button key={o.id} role="tab" aria-selected={value === o.id} className={value === o.id ? 'on' : ''} onClick={() => onChange(o.id)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Fenêtre qui monte du bas de l'écran (mobile) ou s'ouvre au centre (ordinateur). */
+export function Sheet({ title, onClose, children, footer }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose && onClose();
+    document.addEventListener('keydown', onKey);
+    document.body.classList.add('noscroll');
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.classList.remove('noscroll');
+    };
+  }, [onClose]);
+  return (
+    <div className="sheet-back" onMouseDown={(e) => e.target === e.currentTarget && onClose && onClose()}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="sheet-head">
+          <h3>{title}</h3>
+          {onClose && (
+            <button className="icon-btn" onClick={onClose} aria-label="Fermer">
+              <Icon name="x" />
+            </button>
+          )}
+        </div>
+        <div className="sheet-body">{children}</div>
+        {footer && <div className="sheet-foot">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Messages éphémères ----------
+const ToastCtx = createContext(() => {});
+export const useToast = () => useContext(ToastCtx);
+export function ToastProvider({ children }) {
+  const [msg, setMsg] = useState(null);
+  const t = useRef(null);
+  const show = useCallback((m) => {
+    setMsg(m);
+    clearTimeout(t.current);
+    t.current = setTimeout(() => setMsg(null), 2600);
+  }, []);
+  return (
+    <ToastCtx.Provider value={show}>
+      {children}
+      <div className={'toast' + (msg ? ' show' : '')} role="status" aria-live="polite">{msg}</div>
+    </ToastCtx.Provider>
+  );
+}
+
+// ---------- Vignette produit ----------
+const HUES = [340, 280, 25, 200, 150, 45, 0, 310];
+export function Thumb({ name, photo, size = 48 }) {
+  if (photo) return <img className="thumb" src={photo} alt="" style={{ width: size, height: size }} />;
+  const h = HUES[[...String(name)].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
+  return (
+    <div className="thumb letter" style={{ width: size, height: size, background: `hsl(${h} 45% 92%)`, color: `hsl(${h} 45% 32%)` }}>
+      {String(name || '?').trim().charAt(0).toUpperCase()}
+    </div>
+  );
+}

@@ -1,0 +1,459 @@
+-- =====================================================================
+-- Yakodiay v2 : base de données
+-- À coller dans Supabase > SQL Editor, puis "Run".
+-- Peut être relancé sans risque (ne supprime aucune donnée).
+-- =====================================================================
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- ---------------------------------------------------------------------
+-- Boutique (une par compte)
+-- ---------------------------------------------------------------------
+create table if not exists public.shops (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  company    text not null default '',
+  data       jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.shops add column if not exists phone text not null default '';
+alter table public.shops add column if not exists address text not null default '';
+alter table public.shops add column if not exists receipt_note text not null default 'Merci pour votre achat !';
+-- Messages WhatsApp automatiques (modifiables dans Réglages)
+alter table public.shops add column if not exists msg_receipt text not null default
+  'Bonjour {cliente}, merci pour votre achat chez {boutique} ! Voici votre reçu {recu} d''un montant de {montant}. À très bientôt.';
+alter table public.shops add column if not exists msg_client text not null default
+  'Bonjour {cliente}, c''est {boutique}. Cela fait un moment que nous ne vous avons pas vue ! Nous avons de nouveaux produits : souhaitez-vous que je vous les présente ?';
+alter table public.shops add column if not exists msg_prospect text not null default
+  'Bonjour {cliente}, c''est {boutique}. Ce fut un plaisir d''échanger avec vous. Souhaitez-vous que je vous présente nos produits plus en détail ?';
+
+-- ---------------------------------------------------------------------
+-- Produits
+-- ---------------------------------------------------------------------
+create table if not exists public.products (
+  id         uuid primary key default gen_random_uuid(),
+  shop_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name       text not null check (length(trim(name)) > 0),
+  price      integer not null check (price >= 0),
+  barcode    text,
+  photo      text,
+  stock      integer,                       -- null = stock illimité
+  low_stock  integer not null default 3,
+  archived   boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists products_barcode_uniq
+  on public.products (shop_id, barcode) where barcode is not null and barcode <> '' and not archived;
+create index if not exists products_shop_idx on public.products (shop_id);
+
+-- ---------------------------------------------------------------------
+-- Clientes et prospects
+-- ---------------------------------------------------------------------
+create table if not exists public.customers (
+  id         uuid primary key default gen_random_uuid(),
+  shop_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name       text not null,
+  phone      text,                          -- chiffres uniquement, ex. 221771234567
+  notes      text not null default '',
+  follow_up  date,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists customers_phone_uniq
+  on public.customers (shop_id, phone) where phone is not null and phone <> '';
+
+create table if not exists public.prospects (
+  id         uuid primary key default gen_random_uuid(),
+  shop_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name       text not null,
+  phone      text,
+  interest   text not null default '',
+  notes      text not null default '',
+  follow_up  date,
+  created_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- Équipe (codes PIN stockés chiffrés, jamais lisibles par l'app)
+-- ---------------------------------------------------------------------
+create table if not exists public.staff (
+  id              uuid primary key default gen_random_uuid(),
+  shop_id         uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name            text not null,
+  pin_hash        text not null,
+  failed_attempts integer not null default 0,
+  active          boolean not null default true,
+  created_at      timestamptz not null default now(),
+  unique (shop_id, name)
+);
+
+-- ---------------------------------------------------------------------
+-- Ventes, lignes de vente, mouvements de stock
+-- ---------------------------------------------------------------------
+create table if not exists public.sales (
+  id             uuid primary key default gen_random_uuid(),
+  shop_id        uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  number         integer not null,
+  client_ref     uuid,
+  customer_id    uuid references public.customers (id) on delete set null,
+  customer_name  text not null,
+  customer_phone text,
+  staff_id       uuid references public.staff (id) on delete set null,
+  staff_name     text,
+  payment_method text not null default 'especes',
+  total          integer not null default 0,
+  status         text not null default 'paid' check (status in ('paid', 'cancelled')),
+  created_at     timestamptz not null default now(),
+  cancelled_at   timestamptz,
+  unique (shop_id, number),
+  unique (shop_id, client_ref)
+);
+create index if not exists sales_shop_date_idx on public.sales (shop_id, created_at desc);
+
+create table if not exists public.sale_items (
+  id         bigint generated always as identity primary key,
+  sale_id    uuid not null references public.sales (id) on delete cascade,
+  shop_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  product_id uuid references public.products (id) on delete set null,
+  name       text not null,
+  unit_price integer not null,
+  qty        integer not null check (qty > 0),
+  line_total integer not null
+);
+create index if not exists sale_items_sale_idx on public.sale_items (sale_id);
+
+create table if not exists public.stock_moves (
+  id           bigint generated always as identity primary key,
+  shop_id      uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  product_id   uuid references public.products (id) on delete cascade,
+  product_name text not null,
+  type         text not null,              -- initial, vente, reassort, annulation, correction
+  qty          integer not null,
+  ref          text not null default '',
+  created_at   timestamptz not null default now()
+);
+create index if not exists stock_moves_shop_date_idx on public.stock_moves (shop_id, created_at desc);
+
+-- ---------------------------------------------------------------------
+-- Sécurité : chaque compte ne voit que SA boutique
+-- ---------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  foreach t in array array['products','customers','prospects','staff','sales','sale_items','stock_moves'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists "Ma boutique" on public.%I', t);
+    execute format('create policy "Ma boutique" on public.%I for all to authenticated
+                    using (shop_id = (select auth.uid())) with check (shop_id = (select auth.uid()))', t);
+  end loop;
+end $$;
+
+alter table public.shops enable row level security;
+drop policy if exists "Lire sa boutique" on public.shops;
+drop policy if exists "Créer sa boutique" on public.shops;
+drop policy if exists "Modifier sa boutique" on public.shops;
+drop policy if exists "Ma boutique" on public.shops;
+create policy "Ma boutique" on public.shops for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- Droits : lecture partout ; écriture directe seulement là où c'est sans risque.
+-- Les ventes, le stock et les codes passent par les fonctions ci-dessous.
+revoke all on public.shops, public.products, public.customers, public.prospects,
+              public.staff, public.sales, public.sale_items, public.stock_moves from anon, authenticated;
+
+grant select, insert, update on public.shops to authenticated;
+grant select on public.products to authenticated;
+grant insert (name, price, barcode, photo, stock, low_stock) on public.products to authenticated;
+grant update (name, price, barcode, photo, low_stock, archived, updated_at) on public.products to authenticated;
+grant select, insert, update, delete on public.customers to authenticated;
+grant select, insert, update, delete on public.prospects to authenticated;
+grant select (id, shop_id, name, failed_attempts, active, created_at) on public.staff to authenticated;
+grant select on public.sales, public.sale_items, public.stock_moves to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Fonctions utilitaires
+-- ---------------------------------------------------------------------
+create or replace function public.norm_phone(p text) returns text
+language sql immutable as $$
+  select case
+    when nullif(regexp_replace(coalesce(p, ''), '\D', '', 'g'), '') is null then null
+    when length(regexp_replace(p, '\D', '', 'g')) = 9 then '221' || regexp_replace(p, '\D', '', 'g')
+    else regexp_replace(p, '\D', '', 'g')
+  end
+$$;
+
+create or replace function public.lock_shop(p_shop uuid) returns void
+language sql as $$ select pg_advisory_xact_lock(hashtextextended(p_shop::text, 0)) $$;
+
+create or replace function public.sale_json(p_id uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select to_jsonb(s) || jsonb_build_object('sale_items',
+           coalesce((select jsonb_agg(to_jsonb(i) order by i.id) from public.sale_items i where i.sale_id = s.id), '[]'::jsonb))
+  from public.sales s
+  where s.id = p_id and s.shop_id = auth.uid()
+$$;
+
+-- Stock initial noté dans l'historique à la création d'un produit
+create or replace function public.products_initial_move() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.stock is not null and new.stock <> 0 then
+    insert into public.stock_moves (shop_id, product_id, product_name, type, qty, ref)
+    values (new.shop_id, new.id, new.name, 'initial', new.stock, 'Création');
+  end if;
+  return new;
+end $$;
+drop trigger if exists products_initial_move on public.products;
+create trigger products_initial_move after insert on public.products
+  for each row execute function public.products_initial_move();
+
+-- ---------------------------------------------------------------------
+-- Vente (atomique : numéro, stock, cliente, historique en une seule fois)
+-- ---------------------------------------------------------------------
+create or replace function public.create_sale(
+  p_items          jsonb,
+  p_customer_name  text,
+  p_customer_phone text default null,
+  p_payment        text default 'especes',
+  p_staff_id       uuid default null,
+  p_client_ref     uuid default null
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_shop  uuid := auth.uid();
+  v_sale  public.sales;
+  v_staff public.staff;
+  v_prod  public.products;
+  v_item  jsonb;
+  v_qty   integer;
+  v_num   integer;
+  v_total integer := 0;
+  v_phone text := public.norm_phone(p_customer_phone);
+  v_name  text := trim(coalesce(p_customer_name, ''));
+  v_cust  uuid;
+begin
+  if v_shop is null then raise exception 'Non connecté'; end if;
+  perform public.lock_shop(v_shop);
+
+  if p_client_ref is not null then
+    select * into v_sale from public.sales where shop_id = v_shop and client_ref = p_client_ref;
+    if found then return public.sale_json(v_sale.id); end if;
+  end if;
+
+  if v_name = '' then raise exception 'Saisissez le nom de la cliente.'; end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'Le panier est vide.';
+  end if;
+  if p_payment not in ('especes', 'wave', 'orange_money', 'free_money', 'carte', 'credit') then
+    raise exception 'Moyen de paiement inconnu.';
+  end if;
+  if p_staff_id is not null then
+    select * into v_staff from public.staff where id = p_staff_id and shop_id = v_shop and active;
+    if not found then raise exception 'Vendeuse inconnue.'; end if;
+  end if;
+
+  if v_phone is not null then
+    select id into v_cust from public.customers where shop_id = v_shop and phone = v_phone;
+  else
+    select id into v_cust from public.customers
+      where shop_id = v_shop and (phone is null or phone = '') and lower(name) = lower(v_name) limit 1;
+  end if;
+  if v_cust is null then
+    insert into public.customers (shop_id, name, phone) values (v_shop, v_name, v_phone) returning id into v_cust;
+  else
+    update public.customers set name = v_name where id = v_cust;
+  end if;
+
+  select coalesce(max(number), 0) + 1 into v_num from public.sales where shop_id = v_shop;
+  insert into public.sales (shop_id, number, client_ref, customer_id, customer_name, customer_phone,
+                            staff_id, staff_name, payment_method, total)
+  values (v_shop, v_num, p_client_ref, v_cust, v_name, v_phone, v_staff.id, v_staff.name, p_payment, 0)
+  returning * into v_sale;
+
+  for v_item in select * from jsonb_array_elements(p_items) loop
+    v_qty := (v_item ->> 'qty')::integer;
+    if v_qty is null or v_qty <= 0 then raise exception 'Quantité invalide.'; end if;
+    select * into v_prod from public.products
+      where id = (v_item ->> 'product_id')::uuid and shop_id = v_shop and not archived for update;
+    if not found then raise exception 'Un produit du panier n''existe plus.'; end if;
+    if v_prod.stock is not null and v_prod.stock < v_qty then
+      raise exception 'Stock insuffisant pour % (reste %).', v_prod.name, v_prod.stock;
+    end if;
+    insert into public.sale_items (sale_id, shop_id, product_id, name, unit_price, qty, line_total)
+    values (v_sale.id, v_shop, v_prod.id, v_prod.name, v_prod.price, v_qty, v_prod.price * v_qty);
+    v_total := v_total + v_prod.price * v_qty;
+    if v_prod.stock is not null then
+      update public.products set stock = stock - v_qty, updated_at = now() where id = v_prod.id;
+    end if;
+    insert into public.stock_moves (shop_id, product_id, product_name, type, qty, ref)
+    values (v_shop, v_prod.id, v_prod.name, 'vente', -v_qty, 'Reçu n°' || v_num);
+  end loop;
+
+  update public.sales set total = v_total where id = v_sale.id;
+
+  delete from public.prospects
+   where shop_id = v_shop
+     and ((v_phone is not null and public.norm_phone(phone) = v_phone) or lower(trim(name)) = lower(v_name));
+
+  return public.sale_json(v_sale.id);
+end $$;
+
+create or replace function public.cancel_sale(p_sale_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_shop uuid := auth.uid();
+  v_sale public.sales;
+  v_item public.sale_items;
+begin
+  if v_shop is null then raise exception 'Non connecté'; end if;
+  perform public.lock_shop(v_shop);
+  select * into v_sale from public.sales where id = p_sale_id and shop_id = v_shop for update;
+  if not found then raise exception 'Vente introuvable.'; end if;
+  if v_sale.status = 'cancelled' then return public.sale_json(v_sale.id); end if;
+  update public.sales set status = 'cancelled', cancelled_at = now() where id = v_sale.id;
+  for v_item in select * from public.sale_items where sale_id = v_sale.id loop
+    update public.products set stock = stock + v_item.qty, updated_at = now()
+     where id = v_item.product_id and stock is not null;
+    if v_item.product_id is not null then
+      insert into public.stock_moves (shop_id, product_id, product_name, type, qty, ref)
+      values (v_shop, v_item.product_id, v_item.name, 'annulation', v_item.qty, 'Reçu n°' || v_sale.number);
+    end if;
+  end loop;
+  return public.sale_json(v_sale.id);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Stock
+-- ---------------------------------------------------------------------
+create or replace function public.restock(p_product_id uuid, p_qty integer) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_shop uuid := auth.uid(); v_prod public.products;
+begin
+  if v_shop is null then raise exception 'Non connecté'; end if;
+  if p_qty is null or p_qty <= 0 then raise exception 'Saisissez une quantité supérieure à 0.'; end if;
+  perform public.lock_shop(v_shop);
+  select * into v_prod from public.products where id = p_product_id and shop_id = v_shop for update;
+  if not found then raise exception 'Produit introuvable.'; end if;
+  update public.products set stock = coalesce(stock, 0) + p_qty, updated_at = now()
+   where id = v_prod.id returning * into v_prod;
+  insert into public.stock_moves (shop_id, product_id, product_name, type, qty, ref)
+  values (v_shop, v_prod.id, v_prod.name, 'reassort', p_qty, 'Réception');
+  return to_jsonb(v_prod);
+end $$;
+
+create or replace function public.set_stock(p_product_id uuid, p_stock integer) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_shop uuid := auth.uid(); v_prod public.products; v_old integer;
+begin
+  if v_shop is null then raise exception 'Non connecté'; end if;
+  if p_stock is not null and p_stock < 0 then raise exception 'Le stock ne peut pas être négatif.'; end if;
+  perform public.lock_shop(v_shop);
+  select * into v_prod from public.products where id = p_product_id and shop_id = v_shop for update;
+  if not found then raise exception 'Produit introuvable.'; end if;
+  v_old := v_prod.stock;
+  update public.products set stock = p_stock, updated_at = now() where id = v_prod.id returning * into v_prod;
+  if coalesce(p_stock, 0) <> coalesce(v_old, 0) then
+    insert into public.stock_moves (shop_id, product_id, product_name, type, qty, ref)
+    values (v_shop, v_prod.id, v_prod.name, 'correction', coalesce(p_stock, 0) - coalesce(v_old, 0), 'Inventaire');
+  end if;
+  return to_jsonb(v_prod);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Équipe et codes PIN
+-- ---------------------------------------------------------------------
+create or replace function public.add_staff(p_name text, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare v_shop uuid := auth.uid(); v_row public.staff;
+begin
+  if v_shop is null then raise exception 'Non connecté'; end if;
+  if trim(coalesce(p_name, '')) = '' then raise exception 'Saisissez un nom.'; end if;
+  if p_pin !~ '^\d{4}$' then raise exception 'Le code doit comporter 4 chiffres.'; end if;
+  if exists (select 1 from public.staff where shop_id = v_shop and lower(name) = lower(trim(p_name))) then
+    raise exception 'Cette personne est déjà dans l''équipe.';
+  end if;
+  insert into public.staff (shop_id, name, pin_hash) values (v_shop, trim(p_name), crypt(p_pin, gen_salt('bf')))
+  returning * into v_row;
+  return jsonb_build_object('id', v_row.id, 'name', v_row.name, 'failed_attempts', 0, 'active', true);
+end $$;
+
+create or replace function public.set_staff_pin(p_staff_id uuid, p_pin text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if auth.uid() is null then raise exception 'Non connecté'; end if;
+  if p_pin !~ '^\d{4}$' then raise exception 'Le code doit comporter 4 chiffres.'; end if;
+  update public.staff set pin_hash = crypt(p_pin, gen_salt('bf')), failed_attempts = 0
+   where id = p_staff_id and shop_id = auth.uid();
+  if not found then raise exception 'Membre introuvable.'; end if;
+end $$;
+
+create or replace function public.verify_staff_pin(p_staff_id uuid, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare v_row public.staff;
+begin
+  if auth.uid() is null then raise exception 'Non connecté'; end if;
+  select * into v_row from public.staff where id = p_staff_id and shop_id = auth.uid() and active for update;
+  if not found then raise exception 'Membre introuvable.'; end if;
+  if v_row.failed_attempts >= 5 then
+    return jsonb_build_object('ok', false, 'locked', true, 'remaining', 0);
+  end if;
+  if crypt(coalesce(p_pin, ''), v_row.pin_hash) = v_row.pin_hash then
+    update public.staff set failed_attempts = 0 where id = v_row.id;
+    return jsonb_build_object('ok', true, 'locked', false, 'remaining', 5);
+  end if;
+  update public.staff set failed_attempts = failed_attempts + 1 where id = v_row.id;
+  return jsonb_build_object('ok', false, 'locked', v_row.failed_attempts + 1 >= 5,
+                            'remaining', greatest(0, 4 - v_row.failed_attempts));
+end $$;
+
+create or replace function public.remove_staff(p_staff_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.staff where id = p_staff_id and shop_id = auth.uid();
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Tout effacer (bouton dans Réglages, avec confirmation)
+-- ---------------------------------------------------------------------
+create or replace function public.reset_shop() returns void
+language plpgsql security definer set search_path = public as $$
+declare v_shop uuid := auth.uid();
+begin
+  if v_shop is null then raise exception 'Non connecté'; end if;
+  perform public.lock_shop(v_shop);
+  delete from public.sale_items  where shop_id = v_shop;
+  delete from public.sales       where shop_id = v_shop;
+  delete from public.stock_moves where shop_id = v_shop;
+  delete from public.products    where shop_id = v_shop;
+  delete from public.customers   where shop_id = v_shop;
+  delete from public.prospects   where shop_id = v_shop;
+  delete from public.staff       where shop_id = v_shop;
+end $$;
+
+-- Seules les personnes connectées peuvent appeler ces fonctions
+revoke execute on function
+  public.lock_shop(uuid), public.sale_json(uuid), public.products_initial_move(),
+  public.create_sale(jsonb, text, text, text, uuid, uuid), public.cancel_sale(uuid),
+  public.restock(uuid, integer), public.set_stock(uuid, integer),
+  public.add_staff(text, text), public.set_staff_pin(uuid, text), public.verify_staff_pin(uuid, text),
+  public.remove_staff(uuid), public.reset_shop()
+from public, anon;
+grant execute on function
+  public.create_sale(jsonb, text, text, text, uuid, uuid), public.cancel_sale(uuid),
+  public.restock(uuid, integer), public.set_stock(uuid, integer),
+  public.add_staff(text, text), public.set_staff_pin(uuid, text), public.verify_staff_pin(uuid, text),
+  public.remove_staff(uuid), public.reset_shop(), public.norm_phone(text)
+to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Synchronisation en direct entre téléphones (Supabase Realtime)
+-- ---------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  foreach t in array array['sales','products','customers','prospects'] loop
+    begin
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    exception when others then null;  -- déjà ajoutée, ou Realtime indisponible
+    end;
+  end loop;
+end $$;

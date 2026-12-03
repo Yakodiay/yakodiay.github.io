@@ -1,0 +1,12 @@
+{
+  "name": "Yakodiay",
+  "short_name": "Yakodiay",
+  "description": "Caisse, stock et suivi des clientes",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f3f8",
+  "theme_color": "#A7103C",
+  "lang": "fr",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

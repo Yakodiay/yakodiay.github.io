@@ -1,0 +1,115 @@
+import { useState } from 'react';
+import { configured, sb } from '../lib/supabase.js';
+import { Button, ErrorText, Field } from '../components/ui.jsx';
+
+function authError(e) {
+  const m = ((e && e.message) || '').toLowerCase();
+  if (m.includes('invalid login')) return 'Email ou mot de passe incorrect.';
+  if (m.includes('not confirmed')) return "Confirmez d'abord votre adresse email (lien reçu par email).";
+  if (m.includes('already registered')) return 'Un compte existe déjà avec cet email. Connectez-vous.';
+  if (m.includes('rate limit')) return 'Trop de tentatives. Réessayez dans quelques minutes.';
+  if (m.includes('fetch') || m.includes('network')) return 'Pas de connexion internet. Réessayez.';
+  return 'Erreur : ' + ((e && e.message) || 'inconnue');
+}
+const siteUrl = () => location.origin + location.pathname;
+
+export function Login() {
+  const [mode, setMode] = useState('login');
+  const [company, setCompany] = useState('');
+  const [email, setEmail] = useState('');
+  const [pwd, setPwd] = useState('');
+  const [err, setErr] = useState(configured ? '' : 'Application non configurée : renseignez la clé Supabase dans src/config.js.');
+  const [ok, setOk] = useState('');
+  const [busy, setBusy] = useState(false);
+  const signup = mode === 'signup';
+
+  async function submit(e) {
+    e.preventDefault();
+    setErr('');
+    setOk('');
+    if (!sb) return setErr('Application non configurée : renseignez la clé Supabase dans src/config.js.');
+    if (signup && !company.trim()) return setErr('Saisissez le nom de votre entreprise.');
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr('Saisissez une adresse email valide.');
+    if (pwd.length < 6) return setErr('Le mot de passe doit contenir au moins 6 caractères.');
+    setBusy(true);
+    const r = signup
+      ? await sb.auth.signUp({ email: email.trim(), password: pwd, options: { data: { company: company.trim() }, emailRedirectTo: siteUrl() } })
+      : await sb.auth.signInWithPassword({ email: email.trim(), password: pwd });
+    setBusy(false);
+    if (r.error) return setErr(authError(r.error));
+    if (signup && !r.data.session) {
+      setMode('login');
+      setPwd('');
+      setOk("Compte créé. Ouvrez l'email de confirmation envoyé à " + email.trim() + ', puis connectez-vous.');
+    }
+  }
+  async function forgot() {
+    setErr('');
+    setOk('');
+    if (!sb) return;
+    if (!email.trim()) return setErr('Saisissez votre email, puis touchez « Mot de passe oublié ».');
+    const r = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: siteUrl() });
+    if (r.error) return setErr(authError(r.error));
+    setOk('Un lien pour changer votre mot de passe a été envoyé à ' + email.trim() + '.');
+  }
+
+  return (
+    <div className="login">
+      <div className="login-brand">
+        <img src="./icon.svg" alt="" width="56" height="56" />
+        <h1>Yakodiay</h1>
+        <p>Caisse, stock et suivi des clientes, dans votre poche.</p>
+      </div>
+      <form className="login-card" onSubmit={submit} noValidate>
+        <h2>{signup ? 'Créer le compte de votre entreprise' : 'Connexion à votre espace vente'}</h2>
+        {signup && (
+          <Field label="Nom de l'entreprise">
+            <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Ex. Madeyla Boutique" autoComplete="organization" />
+          </Field>
+        )}
+        <Field label="Adresse email">
+          <input type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contact@maboutique.sn" autoComplete="email" />
+        </Field>
+        <Field label="Mot de passe">
+          <input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder="Au moins 6 caractères" autoComplete={signup ? 'new-password' : 'current-password'} />
+        </Field>
+        <ErrorText>{err}</ErrorText>
+        {ok && <div className="okmsg">{ok}</div>}
+        <Button variant="primary" block busy={busy} type="submit">{signup ? 'Créer mon compte' : 'Se connecter'}</Button>
+        <button type="button" className="link" onClick={() => { setMode(signup ? 'login' : 'signup'); setErr(''); setOk(''); }}>
+          {signup ? 'Déjà un compte ? Se connecter' : 'Pas encore de compte ? Créer un compte'}
+        </button>
+        {!signup && <button type="button" className="link muted" onClick={forgot}>Mot de passe oublié</button>}
+      </form>
+    </div>
+  );
+}
+
+export function NewPasswordSheet({ onDone }) {
+  const [pwd, setPwd] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save(e) {
+    e.preventDefault();
+    if (pwd.length < 6) return setErr('Au moins 6 caractères.');
+    setBusy(true);
+    const r = await sb.auth.updateUser({ password: pwd });
+    setBusy(false);
+    if (r.error) return setErr(authError(r.error));
+    onDone(true);
+  }
+  return (
+    <div className="sheet-back">
+      <form className="sheet" onSubmit={save}>
+        <div className="sheet-head"><h3>Nouveau mot de passe</h3></div>
+        <div className="sheet-body">
+          <Field label="Choisissez un nouveau mot de passe">
+            <input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="new-password" autoFocus />
+          </Field>
+          <ErrorText>{err}</ErrorText>
+          <Button variant="primary" block busy={busy} type="submit">Enregistrer</Button>
+        </div>
+      </form>
+    </div>
+  );
+}

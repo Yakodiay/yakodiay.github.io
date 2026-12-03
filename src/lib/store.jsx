@@ -1,0 +1,303 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { sb } from './supabase.js';
+import { isNetworkError, normPhone, uuid } from './format.js';
+
+const ShopCtx = createContext(null);
+export const useShop = () => useContext(ShopCtx);
+
+export const SAMPLE_PRODUCTS = [
+  { name: 'Assaisonnement 100 g', price: 1000, barcode: '6111000000011', stock: 60 },
+  { name: 'Gingembre moulu 250 g', price: 1500, barcode: '6111000000028', stock: 40 },
+  { name: 'Bissap 1 L', price: 2000, barcode: '6111000000035', stock: 30 },
+  { name: 'Savon noir 500 g', price: 2500, barcode: '6111000000042', stock: 25 },
+  { name: 'Piment en poudre 100 g', price: 800, barcode: '6111000000059', stock: 3 },
+  { name: 'Ndambé en sachet 500 g', price: 1800, barcode: '6111000000066', stock: null },
+];
+
+const EMPTY = { shop: null, products: [], customers: [], prospects: [], staff: [], sales: [], moves: [] };
+
+async function q(promise) {
+  const { data, error } = await promise;
+  if (error) throw error;
+  return data;
+}
+
+async function fetchAllSales() {
+  const out = [];
+  const size = 1000;
+  for (let from = 0; ; from += size) {
+    const rows = await q(
+      sb.from('sales').select('*, sale_items(*)').order('created_at', { ascending: false }).range(from, from + size - 1),
+    );
+    out.push(...rows);
+    if (rows.length < size) break;
+  }
+  return out;
+}
+
+export function ShopProvider({ user, children }) {
+  const cacheKey = 'yak2_cache_' + user.id;
+  const pendingKey = 'yak2_pending_' + user.id;
+
+  const [data, setData] = useState(() => {
+    try {
+      return { ...EMPTY, ...(JSON.parse(localStorage.getItem(cacheKey)) || {}) };
+    } catch {
+      return EMPTY;
+    }
+  });
+  const [loaded, setLoaded] = useState(false);
+  const [sync, setSync] = useState('syncing'); // ok | syncing | offline | error
+  const [pending, setPending] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(pendingKey)) || [];
+    } catch {
+      return [];
+    }
+  });
+  const pendingRef = useRef(pending);
+  const loadingRef = useRef(null);
+
+  const savePending = useCallback(
+    (list) => {
+      pendingRef.current = list;
+      setPending(list);
+      try {
+        localStorage.setItem(pendingKey, JSON.stringify(list));
+      } catch {}
+    },
+    [pendingKey],
+  );
+
+  const reload = useCallback(async () => {
+    if (loadingRef.current) return loadingRef.current;
+    const run = (async () => {
+      setSync('syncing');
+      try {
+        let shop = await q(sb.from('shops').select('*').eq('user_id', user.id).maybeSingle());
+        if (!shop) {
+          shop = await q(
+            sb
+              .from('shops')
+              .insert({ user_id: user.id, company: (user.user_metadata && user.user_metadata.company) || '' })
+              .select()
+              .single(),
+          );
+        }
+        const [products, customers, prospects, staff, sales, moves] = await Promise.all([
+          q(sb.from('products').select('*').eq('archived', false).order('name')),
+          q(sb.from('customers').select('*').order('created_at')),
+          q(sb.from('prospects').select('*').order('created_at')),
+          q(sb.from('staff').select('id, name, failed_attempts, active, created_at').order('created_at')),
+          fetchAllSales(),
+          q(sb.from('stock_moves').select('*').order('id', { ascending: false }).limit(30)),
+        ]);
+        const next = { shop, products, customers, prospects, staff, sales, moves };
+        setData(next);
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(next));
+        } catch {}
+        setSync(pendingRef.current.length ? 'offline' : 'ok');
+      } catch (e) {
+        setSync(isNetworkError(e) ? 'offline' : 'error');
+        console.error(e);
+      } finally {
+        setLoaded(true);
+        loadingRef.current = null;
+      }
+    })();
+    loadingRef.current = run;
+    return run;
+  }, [user.id, user.user_metadata, cacheKey]);
+
+  // Envoie les ventes enregistrées hors ligne
+  const flushPending = useCallback(async () => {
+    const list = pendingRef.current;
+    if (!list.length) return;
+    let changed = false;
+    const keep = [];
+    for (const p of list) {
+      try {
+        await q(
+          sb.rpc('create_sale', {
+            p_items: p.items.map((i) => ({ product_id: i.product_id, qty: i.qty })),
+            p_customer_name: p.customer_name,
+            p_customer_phone: p.customer_phone || null,
+            p_payment: p.payment_method,
+            p_staff_id: p.staff_id || null,
+            p_client_ref: p.client_ref,
+          }),
+        );
+        changed = true;
+      } catch (e) {
+        if (isNetworkError(e)) keep.push(p);
+        else keep.push({ ...p, error: e.message || 'Refusée' });
+        if (!isNetworkError(e)) changed = true;
+      }
+    }
+    savePending(keep);
+    if (changed) reload();
+  }, [reload, savePending]);
+
+  useEffect(() => {
+    reload().then(flushPending);
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') reload().then(flushPending);
+    };
+    const onOnline = () => flushPending().then(reload);
+    document.addEventListener('visibilitychange', onFocus);
+    window.addEventListener('online', onOnline);
+    const offline = () => setSync('offline');
+    window.addEventListener('offline', offline);
+
+    // Mises à jour en direct quand un autre téléphone vend ou modifie un produit
+    let timer = null;
+    const bump = () => {
+      clearTimeout(timer);
+      timer = setTimeout(reload, 800);
+    };
+    const channel = sb
+      .channel('shop-' + user.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, bump)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, bump)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, bump)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'prospects' }, bump)
+      .subscribe();
+    // Filet de sécurité : rafraîchit toutes les 60 s si l'app est ouverte
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible') reload().then(flushPending);
+    }, 60000);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onFocus);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', offline);
+      clearInterval(poll);
+      clearTimeout(timer);
+      sb.removeChannel(channel);
+    };
+  }, [reload, flushPending, user.id]);
+
+  // ---------- actions ----------
+  const after = useCallback(
+    async (fn) => {
+      const r = await fn();
+      reload();
+      return r;
+    },
+    [reload],
+  );
+
+  const actions = useMemo(
+    () => ({
+      reload,
+      async createSale({ items, customerName, customerPhone, payment, staff }) {
+        const client_ref = uuid();
+        const args = {
+          p_items: items.map((i) => ({ product_id: i.product_id, qty: i.qty })),
+          p_customer_name: customerName,
+          p_customer_phone: customerPhone || null,
+          p_payment: payment,
+          p_staff_id: staff ? staff.id : null,
+          p_client_ref: client_ref,
+        };
+        try {
+          const sale = await q(sb.rpc('create_sale', args));
+          reload();
+          return sale;
+        } catch (e) {
+          if (!isNetworkError(e)) throw e;
+          // Hors ligne : la vente est gardée sur le téléphone et envoyée au retour du réseau
+          const total = items.reduce((s, i) => s + i.unit_price * i.qty, 0);
+          const p = {
+            pending: true,
+            client_ref,
+            id: client_ref,
+            number: null,
+            created_at: new Date().toISOString(),
+            customer_name: customerName,
+            customer_phone: normPhone(customerPhone) || null,
+            staff_id: staff ? staff.id : null,
+            staff_name: staff ? staff.name : null,
+            payment_method: payment,
+            status: 'paid',
+            total,
+            items,
+            sale_items: items.map((i) => ({ ...i, line_total: i.unit_price * i.qty })),
+          };
+          savePending([...pendingRef.current, p]);
+          setSync('offline');
+          return p;
+        }
+      },
+      dropPending(ref) {
+        savePending(pendingRef.current.filter((p) => p.client_ref !== ref));
+      },
+      retryPending: () => flushPending(),
+      cancelSale: (id) => after(() => q(sb.rpc('cancel_sale', { p_sale_id: id }))),
+      addProduct: (p) =>
+        after(() =>
+          q(
+            sb.from('products').insert({
+              name: p.name,
+              price: p.price,
+              barcode: p.barcode || null,
+              photo: p.photo || null,
+              stock: p.stock,
+            }),
+          ),
+        ),
+      async updateProduct(id, p, stockChanged) {
+        await q(
+          sb
+            .from('products')
+            .update({ name: p.name, price: p.price, barcode: p.barcode || null, photo: p.photo || null, updated_at: new Date().toISOString() })
+            .eq('id', id),
+        );
+        if (stockChanged) await q(sb.rpc('set_stock', { p_product_id: id, p_stock: p.stock }));
+        reload();
+      },
+      deleteProduct: (id) => after(() => q(sb.from('products').update({ archived: true }).eq('id', id))),
+      restock: (id, qty) => after(() => q(sb.rpc('restock', { p_product_id: id, p_qty: qty }))),
+      seedProducts: () => after(() => q(sb.from('products').insert(SAMPLE_PRODUCTS))),
+      updateCustomer: (id, f) => after(() => q(sb.from('customers').update(f).eq('id', id))),
+      addProspect: (p) =>
+        after(() =>
+          q(
+            sb.from('prospects').insert({
+              name: p.name,
+              phone: normPhone(p.phone) || null,
+              interest: p.interest || '',
+              notes: p.notes || '',
+              follow_up: p.follow_up || null,
+            }),
+          ),
+        ),
+      updateProspect: (id, f) => after(() => q(sb.from('prospects').update(f).eq('id', id))),
+      deleteProspect: (id) => after(() => q(sb.from('prospects').delete().eq('id', id))),
+      addStaff: (name, pin) => after(() => q(sb.rpc('add_staff', { p_name: name, p_pin: pin }))),
+      async resetStaffPin(id) {
+        const pin = String(Math.floor(1000 + Math.random() * 9000));
+        await q(sb.rpc('set_staff_pin', { p_staff_id: id, p_pin: pin }));
+        reload();
+        return pin;
+      },
+      removeStaff: (id) => after(() => q(sb.rpc('remove_staff', { p_staff_id: id }))),
+      async verifyPin(id, pin) {
+        const r = await q(sb.rpc('verify_staff_pin', { p_staff_id: id, p_pin: pin }));
+        if (!r.ok) reload();
+        return r;
+      },
+      updateShop: (f) =>
+        after(() => q(sb.from('shops').update({ ...f, updated_at: new Date().toISOString() }).eq('user_id', user.id))),
+      resetShop: () => after(() => q(sb.rpc('reset_shop'))),
+    }),
+    [after, reload, flushPending, savePending, user.id],
+  );
+
+  const value = useMemo(
+    () => ({ ...data, user, loaded, sync, pending, actions }),
+    [data, user, loaded, sync, pending, actions],
+  );
+  return <ShopCtx.Provider value={value}>{children}</ShopCtx.Provider>;
+}
