@@ -197,7 +197,7 @@ function GroupDelivery({ zone, list }) {
   }, [shop, zone]);
   const withPhone = list.filter(({ c }) => c.phone);
   return (
-    <Card title={'Livraison groupée · ' + zone} right={<span className="muted">{plural(withPhone.length, 'cliente', 'clientes')}</span>}>
+    <Card title={'Livraison groupée · ' + zone} icon="truck" tone="green" right={<span className="muted">{plural(withPhone.length, 'cliente', 'clientes')}</span>}>
       <p className="muted small">Proposez une promotion de livraison à toutes les clientes de la zone. Modifiez le message puis écrivez à chacune.</p>
       <textarea rows={3} value={tpl} onChange={(e) => setTpl(e.target.value)} aria-label="Message de promotion" />
       {!withPhone.length ? <Empty>Aucune cliente avec numéro dans cette zone.</Empty> : withPhone.map(({ c }) => (
@@ -239,7 +239,7 @@ function Orders({ openReceipt }) {
 
   return (
     <div className="stack-lg">
-      <Card title="Suivi des commandes">
+      <Card title="Suivi des commandes" icon="truck" tone="cyan">
         <div className="kpis three">
           {DELIVERY.map((d) => (
             <button key={d.id} className={'kpi as-btn' + (status === d.id ? ' sel' : '')} onClick={() => setStatus(status === d.id ? 'ouvertes' : d.id)}>
@@ -488,7 +488,7 @@ export function Clients({ openReceipt, goSell }) {
             </Card>
           )}
 
-          <Card title="Clientes" right={<span className="muted">{plural(customers.length, 'cliente', 'clientes')}</span>}>
+          <Card title="Clientes" icon="users" tone="violet" right={<span className="muted">{plural(customers.length, 'cliente', 'clientes')}</span>}>
             <div className="search">
               <Icon name="search" size={18} />
               <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom ou numéro" aria-label="Rechercher une cliente" />
@@ -544,7 +544,7 @@ export function Clients({ openReceipt, goSell }) {
 
       {view === 'prospects' && prospect && <ProspectDetail p={prospect} onBack={() => setSelProspect(null)} goSell={goSell} />}
       {view === 'prospects' && !prospect && (
-        <Card title="Prospects" right={<span className="muted">{plural(prospects.length, 'prospect', 'prospects')}</span>}>
+        <Card title="Prospects" icon="star" tone="gold" right={<span className="muted">{plural(prospects.length, 'prospect', 'prospects')}</span>}>
           <Button block icon={adding ? 'x' : 'userplus'} onClick={() => setAdding(!adding)}>{adding ? 'Fermer' : 'Ajouter un prospect'}</Button>
           {adding && <ProspectForm onDone={() => setAdding(false)} />}
           {!prospects.length ? (

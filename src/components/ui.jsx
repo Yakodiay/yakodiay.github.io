@@ -41,6 +41,12 @@ const PATHS = {
   card: 'M2 5h20v14H2zM2 10h20M6 15h4',
   clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
   contact: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
+  globe: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z',
+  tag: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01',
+  cart: 'M9 21a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM20 21a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6',
+  user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  trend: 'M23 6l-9.5 9.5-5-5L1 18M17 6h6v6',
+  star: 'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z',
   shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4',
   alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
 };
@@ -54,16 +60,32 @@ export function Icon({ name, size = 20, ...rest }) {
 }
 
 // ---------- Blocs de base ----------
-export function Card({ title, right, children, className = '', ...rest }) {
+export function Card({ title, icon, tone, right, children, className = '', collapsible, defaultOpen = true, ...rest }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const shown = !collapsible || open;
+  const heading = title && (
+    <h2>
+      {icon && <span className={'card-ico ' + (tone || 'blue')}><Icon name={icon} size={16} /></span>}
+      {title}
+    </h2>
+  );
   return (
-    <section className={'card ' + className} {...rest}>
-      {(title || right) && (
+    <section className={'card ' + className + (collapsible ? ' collapsible' + (open ? ' open' : ' closed') : '')} {...rest}>
+      {(title || right) && (collapsible ? (
+        <button type="button" className="card-head as-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {heading}
+          <span className="head-right">
+            {right}
+            <span className="chev-btn" aria-hidden="true"><Icon name="chevron" size={18} /></span>
+          </span>
+        </button>
+      ) : (
         <div className="card-head">
-          {title && <h2>{title}</h2>}
+          {heading}
           {right}
         </div>
-      )}
-      {children}
+      ))}
+      {shown && <div className="card-body">{children}</div>}
     </section>
   );
 }
@@ -223,4 +245,51 @@ export function PayPicker({ value, onChange, options, small }) {
 export function PayDot({ p }) {
   if (!p) return null;
   return <span className="pdot" style={{ '--c': p.color }}>{p.icon ? <Icon name={p.icon} size={12} /> : p.mark}</span>;
+}
+
+/** Montant qui « monte » jusqu'à sa valeur. */
+export function CountUp({ value, format = (v) => v }) {
+  const [v, setV] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current;
+    const end = Number(value) || 0;
+    if (start === end || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      setV(end);
+      from.current = end;
+      return undefined;
+    }
+    let raf;
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / 700);
+      const e = 1 - Math.pow(1 - k, 3);
+      setV(Math.round(start + (end - start) * e));
+      if (k < 1) raf = requestAnimationFrame(step);
+      else from.current = end;
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{format(v)}</>;
+}
+
+/** Petite pluie de confettis (vente validée). */
+export function confetti() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  const colors = ['#2563eb', '#7c3aed', '#06b6d4', '#ec4899', '#f97316', '#10b981'];
+  for (let i = 0; i < 44; i++) {
+    const p = document.createElement('i');
+    p.style.left = Math.random() * 100 + '%';
+    p.style.background = colors[i % colors.length];
+    p.style.animationDelay = Math.random() * 0.25 + 's';
+    p.style.animationDuration = 0.9 + Math.random() * 0.9 + 's';
+    p.style.setProperty('--dx', (Math.random() * 160 - 80).toFixed(0) + 'px');
+    p.style.setProperty('--r', (Math.random() * 720 - 360).toFixed(0) + 'deg');
+    box.appendChild(p);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 2200);
 }

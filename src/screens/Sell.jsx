@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { zonesOf } from '../lib/clients.js';
 import { PAYMENTS, errMsg, fmt, plural } from '../lib/format.js';
-import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Thumb, useToast } from '../components/ui.jsx';
+import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Thumb, confetti, useToast } from '../components/ui.jsx';
 import { Scanner } from '../components/Scanner.jsx';
 import { DictateButton } from '../components/Voice.jsx';
 
@@ -37,6 +37,15 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
 
   const team = staff.filter((m) => m.active);
   const zones = useMemo(() => zonesOf(customers), [customers]);
+  // La barre « Voir le panier » se cache quand le panier est déjà à l'écran
+  const [cartSeen, setCartSeen] = useState(false);
+  useEffect(() => {
+    const el = document.querySelector('.cart');
+    if (!el || !window.IntersectionObserver) return undefined;
+    const io = new IntersectionObserver(([e]) => setCartSeen(e.isIntersecting), { threshold: 0.15 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const seller = team.find((m) => m.id === sellerId);
   const isUnlocked = seller && unlocked === seller.id;
 
@@ -147,6 +156,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
     setBusy(true);
     try {
       const sale = await actions.createSale({ items: lines, customerName: name.trim(), customerPhone: phone.trim(), payment, staff: seller || null, extras });
+      confetti();
       setCart({});
       setName('');
       setPhone('');
@@ -167,17 +177,20 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
 
   return (
     <div className={'stack-lg' + (lines.length ? ' with-cartbar' : '')}>
-      <Card title="Cliente">
-        <div className="grid2">
-          <Field label="Nom de la cliente">
-            <div className="with-mic">
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Awa Diop" autoComplete="off" />
-              <DictateButton label="Dicter le nom" onText={(t) => setName(t.replace(/\.$/, ''))} />
-            </div>
-          </Field>
-          <Field label="Numéro WhatsApp">
+      <Card title="Cliente" icon="user" tone="violet">
+        <div className="frow">
+          <label className="lf">
+            <span>Nom de la cliente</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Awa Diop" autoComplete="off" />
+          </label>
+          <DictateButton label="Dicter le nom" onText={(t) => setName(t.replace(/\.$/, ''))} />
+        </div>
+        <div className="frow">
+          <label className="lf">
+            <span>Numéro WhatsApp</span>
             <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="Ex. 77 123 45 67" autoComplete="off" />
-          </Field>
+          </label>
+          <span />
         </div>
         {known.length > 0 && (
           <div className="chips">
@@ -188,14 +201,20 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
             ))}
           </div>
         )}
-        <Field label="Vendeuse">
-          <select value={sellerId} onChange={(e) => { setSellerId(e.target.value); setUnlocked(null); setPin(''); }}>
-            <option value="">{team.length ? 'Choisir…' : 'Non précisé'}</option>
-            {team.map((m) => (
-              <option key={m.id} value={m.id}>{m.name}</option>
-            ))}
-          </select>
-        </Field>
+        <div className="frow">
+          <label className="lf">
+            <span>Vendeuse</span>
+            <select value={sellerId} onChange={(e) => { setSellerId(e.target.value); setUnlocked(null); setPin(''); }}>
+              <option value="">{team.length ? 'Choisir…' : 'Non précisé'}</option>
+              {team.map((m) => (
+                <option key={m.id} value={m.id}>{m.name}</option>
+              ))}
+            </select>
+          </label>
+          {isUnlocked
+            ? <button type="button" className="side-icon" onClick={() => { setUnlocked(null); toast('Caisse verrouillée'); }} aria-label="Verrouiller" title="Verrouiller"><Icon name="lock" size={18} /></button>
+            : <span />}
+        </div>
         {seller && !isUnlocked && (
           <input type="password" inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
             placeholder={'Code de ' + seller.name + ' (4 chiffres)'} autoComplete="off" />
@@ -203,29 +222,29 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
         {isUnlocked && (
           <div className="unlocked">
             <span><Icon name="check" size={16} /> Caisse ouverte pour {seller.name}</span>
-            <Button small variant="ghost" icon="lock" onClick={() => { setUnlocked(null); toast('Caisse verrouillée'); }}>Verrouiller</Button>
           </div>
         )}
       </Card>
 
       <Card className="compact">
-        <form className="scanbar" onSubmit={(e) => { e.preventDefault(); if (code.trim()) { addByCode(code); setCode(''); } }}>
-          <button type="button" className="scan-btn" onClick={() => { setErr(''); setScan(!scan); }} aria-label="Scanner un code-barres">
-            <Icon name="scan" size={20} />
-          </button>
+        <form className="frow scanbar" onSubmit={(e) => { e.preventDefault(); if (code.trim()) { addByCode(code); setCode(''); } }}>
           <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" placeholder="Code-barres" autoComplete="off" aria-label="Code-barres" />
-          <button type="submit" className="icon-btn add-code" aria-label="Ajouter ce code"><Icon name="plus" size={20} /></button>
+          {code.trim()
+            ? <button type="submit" className="side-icon accent" aria-label="Ajouter ce code"><Icon name="plus" size={20} /></button>
+            : <button type="button" className="side-icon accent" onClick={() => { setErr(''); setScan(!scan); }} aria-label="Scanner un code-barres"><Icon name="scan" size={20} /></button>}
         </form>
         {scan && <Scanner onCode={addByCode} onClose={() => setScan(false)} />}
         {scanMsg && <div className="okmsg small">{scanMsg}</div>}
-        <div className="search with-mic">
-          <Icon name="search" size={18} />
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un produit" aria-label="Rechercher un produit" />
+        <div className="frow">
+          <div className="search">
+            <Icon name="search" size={18} />
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un produit" aria-label="Rechercher un produit" />
+          </div>
           <DictateButton label="Dicter le produit" onText={(t) => setSearch(t.replace(/\.$/, ''))} />
         </div>
       </Card>
 
-      <Card title="Produits" right={<span className="muted">{plural(list.length, 'produit', 'produits')}</span>}>
+      <Card title="Produits" icon="tag" tone="cyan" right={<span className="muted">{plural(list.length, 'produit', 'produits')}</span>}>
         {!list.length ? (
           <Empty>{products.length ? 'Aucun produit ne correspond.' : 'Ajoutez vos produits dans l\'onglet Produits.'}</Empty>
         ) : (
@@ -249,7 +268,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
         )}
       </Card>
 
-      <Card title="Panier" right={<span className="muted">{plural(count, 'article', 'articles')}</span>} className="cart">
+      <Card title="Panier" icon="cart" tone="blue" right={<span className="muted">{plural(count, 'article', 'articles')}</span>} className="cart">
         {!lines.length ? (
           <Empty>Touchez un produit pour l'ajouter au panier.</Empty>
         ) : (
@@ -307,7 +326,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
         <Button variant="primary" block icon="check" busy={busy} onClick={validate}>Valider la vente</Button>
       </Card>
 
-      {lines.length > 0 && (
+      {lines.length > 0 && !cartSeen && (
         <button className="cartbar" onClick={() => document.querySelector('.cart').scrollIntoView({ behavior: 'smooth' })}>
           <span>{plural(count, 'article', 'articles')}</span>
           <strong>{fmt(total)}</strong>

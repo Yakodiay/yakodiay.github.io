@@ -105,35 +105,39 @@ export function Products() {
 
   return (
     <div className="stack-lg">
-      <Card title={editing ? 'Modifier le produit' : 'Ajouter un produit'}>
-        <Field label="Nom du produit"><input value={f.name} onChange={set('name')} placeholder="Ex. Thiakry 500 g" autoComplete="off" /></Field>
-        <div className="grid2">
-          <Field label="Prix de vente (FCFA)"><input type="number" inputMode="numeric" min="1" step="50" value={f.price} onChange={set('price')} placeholder="Ex. 1500" /></Field>
-          <Field label={editing ? 'Stock actuel (vide = illimité)' : 'Stock initial (vide = illimité)'}>
-            <input type="number" inputMode="numeric" min="0" step="1" value={f.stock} onChange={set('stock')} placeholder="Ex. 40" />
-          </Field>
-        </div>
-        <span className="field-label">Photo du produit (facultatif)</span>
-        <div className="photo-row">
-          <Thumb name={f.name || '?'} photo={f.photo} size={72} />
-          <div className="stack grow">
-            <label className="btn secondary small">
-              <Icon name="camera" size={16} /> Prendre une photo
-              <input type="file" accept="image/*" capture="environment" hidden onChange={onPhoto} />
+      <Card title={editing ? 'Modifier le produit' : 'Ajouter un produit'} icon="tag" tone="cyan">
+        <div className="split">
+          <div className="split-fields">
+            <label className="lf">
+              <span>Nom du produit</span>
+              <input value={f.name} onChange={set('name')} placeholder="Ex. Thiakry 500 g" autoComplete="off" />
             </label>
-            <label className="btn secondary small">
-              <Icon name="image" size={16} /> Choisir dans la galerie
+            <div className="lf-row">
+              <label className="lf">
+                <span>Prix (FCFA)</span>
+                <input type="number" inputMode="numeric" min="1" step="50" value={f.price} onChange={set('price')} placeholder="Ex. 1500" />
+              </label>
+              <label className="lf">
+                <span>Stock</span>
+                <input type="number" inputMode="numeric" min="0" step="1" value={f.stock} onChange={set('stock')} placeholder="Illimité" />
+              </label>
+            </div>
+            <label className="lf">
+              <span>Code-barres (facultatif)</span>
+              <input value={f.barcode} onChange={set('barcode')} inputMode="numeric" placeholder="Ex. 6111000000011" autoComplete="off" />
+            </label>
+          </div>
+          <div className="split-actions">
+            <label className="photo-pick" aria-label="Photo du produit : prendre ou choisir">
+              {f.photo ? <img src={f.photo} alt="" /> : <><Icon name="camera" size={22} /><span>Photo</span></>}
               <input type="file" accept="image/*" hidden onChange={onPhoto} />
             </label>
-            {f.photo && <button type="button" className="link-btn danger" onClick={() => setF({ ...f, photo: '' })}><Icon name="trash" size={15} /> Retirer la photo</button>}
+            {f.photo && (
+              <button type="button" className="icon-btn danger tiny" onClick={() => setF({ ...f, photo: '' })} aria-label="Retirer la photo"><Icon name="trash" size={16} /></button>
+            )}
+            <button type="button" className="side-btn" onClick={() => setScan(true)} aria-label="Scanner le code-barres"><Icon name="scan" size={20} /><span>Scanner</span></button>
           </div>
         </div>
-        <Field label="Code-barres (facultatif)">
-          <div className="inline">
-            <input value={f.barcode} onChange={set('barcode')} inputMode="numeric" placeholder="Ex. 6111000000011" autoComplete="off" />
-            <button type="button" className="scan-btn" onClick={() => setScan(true)} aria-label="Scanner le code-barres"><Icon name="scan" size={20} /></button>
-          </div>
-        </Field>
         {scan && <Scanner onCode={onCode} onClose={() => setScan(false)} />}
         <ErrorText>{err}</ErrorText>
         <div className="stack">
@@ -142,7 +146,7 @@ export function Products() {
         </div>
       </Card>
 
-      <Card title="Catalogue" right={<span className="muted">{plural(products.length, 'produit', 'produits')}</span>}>
+      <Card title="Catalogue" icon="box" tone="blue" right={<span className="muted">{plural(products.length, 'produit', 'produits')}</span>}>
         {!products.length ? (
           <Empty>Aucun produit pour l'instant. Ajoutez le premier ci-dessus.</Empty>
         ) : (
@@ -171,7 +175,7 @@ export function Products() {
       </Card>
 
       {products.length > 0 && (
-        <Card title="Réassort">
+        <Card title="Réassort" icon="plus" tone="green">
           <Field label="Produit">
             <select value={restockId} onChange={(e) => setRestockId(e.target.value)}>
               {products.map((p) => (
@@ -187,7 +191,7 @@ export function Products() {
         </Card>
       )}
 
-      <Card title="Derniers mouvements de stock">
+      <Card title="Derniers mouvements de stock" icon="refresh" tone="violet">
         {!moves.length ? <Empty>Aucun mouvement pour l'instant.</Empty> : moves.slice(0, 15).map((m) => (
           <div className="row" key={m.id}>
             <div className="grow">

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { configured, sb } from '../lib/supabase.js';
 import { Button, ErrorText, Field, PasswordInput } from '../components/ui.jsx';
+import { LangPicker } from '../components/LangPicker.jsx';
 
 function authError(e) {
   const m = ((e && e.message) || '').toLowerCase();
@@ -59,9 +60,10 @@ export function Login() {
 
   return (
     <div className="login">
+      <div className="login-lang"><LangPicker light /></div>
       <div className="login-brand">
         <img src="./icon.svg" alt="" width="56" height="56" />
-        <h1>Yakodiay</h1>
+        <h1 data-notr>Yakodiay</h1>
         <p>Caisse, stock et suivi des clientes, dans votre poche.</p>
       </div>
       <form className="login-card" onSubmit={submit} noValidate>

@@ -1,3 +1,4 @@
+import { langInfo, t } from './i18n.js';
 export const PAYMENTS = [
   { id: 'especes', label: 'Espèces', color: '#1f8a5b', icon: 'cash' },
   { id: 'wave', label: 'Wave', color: '#1dc8f2', mark: 'W' },
@@ -6,7 +7,7 @@ export const PAYMENTS = [
   { id: 'carte', label: 'Carte', color: '#15305a', icon: 'card' },
   { id: 'credit', label: 'À crédit', color: '#e0a100', icon: 'clock' },
 ];
-export const paymentLabel = (id) => (PAYMENTS.find((p) => p.id === id) || { label: id || '—' }).label;
+export const paymentLabel = (id) => t((PAYMENTS.find((p) => p.id === id) || { label: id || '—' }).label);
 
 export const DAY = 86400000;
 
@@ -14,10 +15,10 @@ export function fmt(n) {
   return (Number(n) || 0).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ') + ' FCFA';
 }
 export function fmtDate(ts) {
-  return new Date(ts).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return new Date(ts).toLocaleDateString(langInfo().locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 export function fmtTime(ts) {
-  return new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return new Date(ts).toLocaleTimeString(langInfo().locale, { hour: '2-digit', minute: '2-digit' });
 }
 export function dayKey(ts) {
   const d = new Date(ts);
@@ -25,8 +26,8 @@ export function dayKey(ts) {
 }
 export function dayLabel(ts) {
   return dayKey(ts) === dayKey(Date.now())
-    ? "Aujourd'hui"
-    : new Date(ts).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    ? t("Aujourd'hui")
+    : new Date(ts).toLocaleDateString(langInfo().locale, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 export function todayIso() {
   const d = new Date();
@@ -66,7 +67,7 @@ export function uuid() {
   });
 }
 export function plural(n, one, many) {
-  return n + ' ' + (n > 1 ? many : one);
+  return n + ' ' + t(n > 1 ? many : one);
 }
 
 export function errMsg(e) {

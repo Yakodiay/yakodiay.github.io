@@ -1,15 +1,36 @@
+import { t } from '../lib/i18n.js';
 import { useMemo, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { DAY, PAYMENTS, dayKey, dayLabel, errMsg, fmt, fmtDate, fmtIso, fmtTime, plural, receiptNo, todayIso } from '../lib/format.js';
 import { remainingOf } from '../lib/clients.js';
-import { Button, Card, Empty, ErrorText, Icon, PayDot, Pill, Segmented, useToast } from '../components/ui.jsx';
+import { Button, Card, CountUp, Empty, ErrorText, Icon, PayDot, Pill, Segmented, useToast } from '../components/ui.jsx';
 
 const PERIODS = [
   { id: 'today', label: "Aujourd'hui" },
-  { id: '7', label: '7 jours' },
-  { id: '30', label: '30 jours' },
-  { id: 'all', label: 'Tout' },
+  { id: 'week', label: 'Cette semaine' },
+  { id: '15', label: '15 derniers jours' },
+  { id: 'month', label: 'Ce mois-ci' },
+  { id: 'all', label: 'Depuis le début' },
+  { id: 'custom', label: 'Choisir les dates…' },
 ];
+
+function periodRange(period, from, to) {
+  const d0 = new Date();
+  d0.setHours(0, 0, 0, 0);
+  if (period === 'today') return [d0.getTime(), Infinity];
+  if (period === 'week') {
+    const day = (d0.getDay() + 6) % 7; // lundi = 0
+    return [d0.getTime() - day * DAY, Infinity];
+  }
+  if (period === '15') return [d0.getTime() - 14 * DAY, Infinity];
+  if (period === 'month') return [new Date(d0.getFullYear(), d0.getMonth(), 1).getTime(), Infinity];
+  if (period === 'custom') {
+    const a = from ? new Date(from + 'T00:00:00').getTime() : 0;
+    const b = to ? new Date(to + 'T23:59:59').getTime() : Infinity;
+    return [a, b];
+  }
+  return [0, Infinity];
+}
 
 function Team() {
   const { staff, actions } = useShop();
@@ -53,7 +74,7 @@ function Team() {
   }
 
   return (
-    <Card title="Équipe">
+    <Card collapsible defaultOpen={false} title="Équipe" icon="users" tone="violet">
       <form className="stack" onSubmit={add}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Prénom et nom" autoComplete="off" />
         <input type="password" inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder="Code à 4 chiffres" autoComplete="off" />
@@ -84,20 +105,23 @@ function Team() {
 export function Summary({ openReceipt }) {
   const { sales, customers, pending, actions } = useShop();
   const [openDays, setOpenDays] = useState({});
-  const [period, setPeriod] = useState('7');
+  const [period, setPeriod] = useState('today');
+  const [from, setFrom] = useState(todayIso());
+  const [to, setTo] = useState(todayIso());
 
   const inPeriod = useMemo(() => {
-    const from =
-      period === 'today' ? new Date().setHours(0, 0, 0, 0) : period === 'all' ? 0 : Date.now() - Number(period) * DAY;
-    return sales.filter((s) => Date.parse(s.created_at) >= from);
-  }, [sales, period]);
+    const [a, b] = periodRange(period, from, to);
+    return sales.filter((s) => {
+      const x = Date.parse(s.created_at);
+      return x >= a && x <= b;
+    });
+  }, [sales, period, from, to]);
   const paid = useMemo(() => inPeriod.filter((s) => s.status === 'paid'), [inPeriod]);
 
   const total = paid.reduce((t, s) => t + s.total, 0);
   const count = paid.length;
-  const startToday = new Date().setHours(0, 0, 0, 0);
-  const todaySales = sales.filter((s) => s.status === 'paid' && Date.parse(s.created_at) >= startToday);
-  const todayTotal = todaySales.reduce((t, s) => t + s.total, 0);
+  const nbClients = new Set(paid.map((s) => s.customer_id || s.customer_name)).size;
+  const openOrders = sales.filter((s) => s.status === 'paid' && (s.delivery_status === 'validee' || s.delivery_status === 'en_livraison')).length;
   const debts = sales.filter((s) => remainingOf(s) > 0);
   const debtTotal = debts.reduce((t, s) => t + remainingOf(s), 0);
   const debtLate = debts.filter((s) => s.due_date && s.due_date < todayIso()).reduce((t, s) => t + remainingOf(s), 0);
@@ -147,19 +171,30 @@ export function Summary({ openReceipt }) {
 
   return (
     <div className="stack-lg">
-      <Segmented value={period} options={PERIODS} onChange={setPeriod} />
+      <div className="period-bar">
+        <label className="period-select">
+          <Icon name="clock" size={18} />
+          <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Période">
+            {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+          <Icon name="chevron" size={16} />
+        </label>
+        {period === 'custom' && (
+          <div className="period-dates">
+            <label><span>Du</span><input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label><span>Au</span><input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+          </div>
+        )}
+      </div>
 
-      <Card title="Synthèse de l'équipe">
-        <div className="hero">
-          <span className="muted">Total des ventes</span>
-          <strong>{fmt(total)}</strong>
-          <span className="muted">{plural(count, 'vente', 'ventes')} · panier moyen {fmt(count ? Math.round(total / count) : 0)}</span>
+      <Card title="Synthèse de l'équipe" icon="trend" tone="blue" collapsible>
+        <div className="kpis two">
+          <div className="kpi big"><div className="v"><CountUp value={total} format={fmt} /></div><div className="l">Total des ventes</div></div>
+          {kpi(count, 'Nombre de ventes')}
+          {kpi(nbClients, 'Clients')}
+          {kpi(openOrders, 'Commandes en cours', openOrders ? 'warn' : '')}
         </div>
-        <div className="kpis three">
-          {kpi(fmt(todayTotal), "Ventes du jour (" + todaySales.length + ')')}
-          {kpi(customers.length, 'Clientes')}
-          {kpi(fmt(debtTotal), 'Dettes clientes', debtLate ? 'bad' : debtTotal ? 'warn' : '')}
-        </div>
+        <p className="muted small center">Panier moyen : {fmt(count ? Math.round(total / count) : 0)}</p>
         {creditPeriod.length > 0 && (
           <div className="note warn">
             Dont {plural(creditPeriod.length, 'vente', 'ventes')} à crédit sur la période : {fmt(creditTotal)}
@@ -168,7 +203,7 @@ export function Summary({ openReceipt }) {
       </Card>
 
       {debtTotal > 0 && (
-        <Card title="Dettes clientes" right={<span className="muted">{plural(debtors, 'cliente', 'clientes')}</span>}>
+        <Card collapsible title="Dettes clientes" icon="wallet" tone="gold" right={<span className="muted">{plural(debtors, 'cliente', 'clientes')}</span>}>
           {debtLate > 0 && <div className="note bad">En retard : {fmt(debtLate)}</div>}
           {debts.sort((a, b) => (a.due_date || '') < (b.due_date || '') ? -1 : 1).slice(0, 8).map((s) => {
             const late = s.due_date && s.due_date < todayIso();
@@ -187,7 +222,7 @@ export function Summary({ openReceipt }) {
       )}
 
       {pending.length > 0 && (
-        <Card title="Ventes en attente d'envoi" right={<Button small icon="refresh" onClick={() => actions.retryPending()}>Réessayer</Button>}>
+        <Card title="Ventes en attente d'envoi" icon="clock" tone="gold" right={<Button small icon="refresh" onClick={() => actions.retryPending()}>Réessayer</Button>}>
           {pending.map((p) => (
             <div className="row" key={p.client_ref}>
               <div className="grow">
@@ -201,7 +236,7 @@ export function Summary({ openReceipt }) {
         </Card>
       )}
 
-      <Card title="Par moyen de paiement">
+      <Card collapsible title="Par moyen de paiement" icon="card" tone="cyan">
         {!byPay.length ? <Empty>Aucune vente sur la période.</Empty> : byPay.map(([k, v]) => (
           <div className="row" key={k}>
             <span className="grow"><PayDot p={PAYMENTS.find((p) => p.id === k)} />{(PAYMENTS.find((p) => p.id === k) || { label: k }).label} <span className="muted">· {plural(v.n, 'vente', 'ventes')}</span></span>
@@ -212,7 +247,7 @@ export function Summary({ openReceipt }) {
 
       <Team />
 
-      <Card title="Par vendeuse">
+      <Card collapsible title="Par vendeuse" icon="user" tone="violet">
         {!bySeller.length ? <Empty>Aucune vente à répartir pour l'instant.</Empty> : bySeller.map(([k, v]) => (
           <div className="row" key={k}>
             <span className="grow">{k} <span className="muted">· {plural(v.n, 'vente', 'ventes')}</span></span>
@@ -221,7 +256,7 @@ export function Summary({ openReceipt }) {
         ))}
       </Card>
 
-      <Card title="Produits les plus vendus">
+      <Card collapsible title="Produits les plus vendus" icon="star" tone="gold">
         {!top.length ? <Empty>Les produits les plus vendus apparaîtront ici.</Empty> : top.map(([k, v]) => (
           <div className="row" key={k}>
             <span className="grow">{k} <span className="muted">· {v.q} vendu(s)</span></span>
@@ -230,7 +265,7 @@ export function Summary({ openReceipt }) {
         ))}
       </Card>
 
-      <Card title="Ventes par jour" right={<span className="muted">{plural(count, 'vente', 'ventes')}</span>}>
+      <Card collapsible title="Ventes par jour" icon="chart" tone="blue" right={<span className="muted">{plural(count, 'vente', 'ventes')}</span>}>
         {!days.length ? (
           <Empty>Aucune vente pour l'instant.</Empty>
         ) : (

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './ui.jsx';
+import { langInfo } from '../lib/i18n.js';
 
 const Recognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
@@ -37,7 +38,7 @@ export function DictateButton({ onText, label = 'Dicter' }) {
     let r;
     try {
       r = new Recognition();
-      r.lang = 'fr-FR';
+      r.lang = langInfo().speech;
       r.interimResults = false;
       r.continuous = false;
       r.maxAlternatives = 1;

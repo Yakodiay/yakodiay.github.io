@@ -1,8 +1,27 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './styles.css';
+import { startI18n } from './lib/i18n.js';
 
 createRoot(document.getElementById('root')).render(<App />);
+startI18n();
+
+// Onde lumineuse au clic sur les boutons principaux
+if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+  document.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest && e.target.closest('.btn.primary, .btn.whatsapp, .scan-btn, .seg button');
+    if (!b || b.disabled) return;
+    const r = b.getBoundingClientRect();
+    const size = Math.max(r.width, r.height);
+    const s = document.createElement('span');
+    s.className = 'ripple';
+    s.style.width = s.style.height = size + 'px';
+    s.style.left = e.clientX - r.left - size / 2 + 'px';
+    s.style.top = e.clientY - r.top - size / 2 + 'px';
+    b.appendChild(s);
+    setTimeout(() => s.remove(), 650);
+  }, { passive: true });
+}
 
 // Application installable (téléphone, Play Store) : met en cache l'interface
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

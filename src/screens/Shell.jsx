@@ -6,6 +6,7 @@ import { exportProducts, exportSales } from '../lib/exports.js';
 import { saveContacts } from '../lib/contacts.js';
 import { Button, ErrorText, Field, Icon, Sheet, useToast } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
+import { LangPicker } from '../components/LangPicker.jsx';
 import { Sell } from './Sell.jsx';
 import { Summary } from './Summary.jsx';
 import { Clients, useClientAlerts } from './Clients.jsx';
@@ -56,6 +57,8 @@ function Settings({ onClose }) {
   }
   return (
     <Sheet title="Réglages" onClose={onClose}>
+      <h4 className="sub">Langue</h4>
+      <LangPicker />
       <h4 className="sub">Votre boutique (affiché sur les reçus)</h4>
       <Field label="Nom de l'entreprise"><input value={f.company} onChange={set('company')} /></Field>
       <Field label="Téléphone"><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="Ex. 77 123 45 67" /></Field>
@@ -141,7 +144,8 @@ export function Shell() {
   return (
     <div className="shell">
       <header className="top">
-        <div className="brand">
+        <div className="brand" data-notr>
+          <img className="brand-logo" src="./icon.svg" alt="" width="34" height="34" />
           <strong>Yakodiay</strong>
           <span>{(shop && shop.company) || '…'}</span>
         </div>
@@ -156,7 +160,7 @@ export function Shell() {
         </div>
       </header>
 
-      <main className="screen">
+      <main className="screen" key={tab}>
         {!loaded ? (
           <div className="loading"><span className="spinner dark" /> Chargement de votre boutique…</div>
         ) : (
