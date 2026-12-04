@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { sb } from '../lib/supabase.js';
-import { DAY, errMsg, fmt, fmtDate, fmtIso, normPhone, plural, prettyPhone, todayIso, waLink } from '../lib/format.js';
+import { DAY, PAYMENTS, errMsg, fmtTime, fmt, fmtDate, fmtIso, normPhone, plural, prettyPhone, todayIso, waLink } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast } from '../components/ui.jsx';
 
 const LEAD_STATUS = [
@@ -20,7 +20,141 @@ function activity(s) {
   return { tone: 'danger', label: 'Inactive' };
 }
 
+function ShopDetail({ shop, onBack }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    sb.rpc('admin_shop_detail', { p_shop: shop.shop_id }).then(({ data, error }) => {
+      if (error) setErr(errMsg(error));
+      else setD(data);
+    });
+  }, [shop.shop_id]);
+  const a = activity(shop);
+  const c = (d && d.counts) || {};
+  const maxDay = d ? d.days.reduce((m, x) => Math.max(m, Number(x.t)), 1) : 1;
+  const payLabel = (m) => (PAYMENTS.find((p) => p.id === m) || { label: m }).label;
+  const kpi = (v, l, tone) => <div className={'kpi' + (tone ? ' ' + tone : '')}><div className="v">{v}</div><div className="l">{l}</div></div>;
+
+  return (
+    <div className="stack-lg">
+      <Card>
+        <button className="back" onClick={onBack}><Icon name="back" size={18} /> Retour aux boutiques</button>
+        <div className="detail-head">
+          <div>
+            <strong>{shop.shop_name || 'Sans nom'}</strong>
+            <div className="muted small">{shop.shop_email}</div>
+            <div className="muted small">{[shop.shop_phone && prettyPhone(shop.shop_phone), shop.shop_address].filter(Boolean).join(' · ')}</div>
+          </div>
+          <Pill tone={a.tone}>{a.label}</Pill>
+        </div>
+        <p className="muted small">
+          Inscrite le {fmtDate(shop.signed_up_at)}
+          {shop.last_login_at ? ' · dernière connexion le ' + fmtDate(shop.last_login_at) + ' à ' + fmtTime(shop.last_login_at) : ' · jamais connectée'}
+          {d && d.shop && !d.shop.confirmed ? ' · email non confirmé' : ''}
+        </p>
+        <div className="icon-actions">
+          {shop.shop_phone && (
+            <a className="btn small whatsapp" target="_blank" rel="noopener noreferrer"
+              href={waLink(shop.shop_phone, 'Bonjour ' + (shop.shop_name || '') + ", c'est Mouhamed de Yakodiay. Comment se passe l'utilisation de l'application ? Je peux vous aider à la prendre en main.")}>
+              <Icon name="chat" size={16} /> WhatsApp
+            </a>
+          )}
+          {shop.shop_phone && <a className="btn small" href={'tel:+' + normPhone(shop.shop_phone)}><Icon name="phone" size={16} /> Appeler</a>}
+          <a className="btn small" href={'mailto:' + shop.shop_email}><Icon name="mail" size={16} /> Email</a>
+        </div>
+      </Card>
+
+      {!d ? (
+        <Card>{err ? <ErrorText>{err}</ErrorText> : <div className="loading"><span className="spinner dark" /> Chargement…</div>}</Card>
+      ) : (
+        <>
+          {!c.products && !c.sales && (
+            <div className="note warn">
+              <Icon name="alert" size={16} /> Cette boutique n'a encore rien fait : ni produit, ni vente. Un message pour l'aider à démarrer peut la convaincre.
+            </div>
+          )}
+          <Card title="Activité">
+            <div className="kpis three">
+              {kpi(Number(c.sales), 'Ventes')}
+              {kpi(fmt(c.revenue), "Chiffre d'affaires")}
+              {kpi(Number(c.cancelled), 'Annulées', c.cancelled ? 'warn' : '')}
+              {kpi(Number(c.products), 'Produits')}
+              {kpi(Number(c.out_of_stock), 'En rupture', c.out_of_stock ? 'bad' : '')}
+              {kpi(Number(c.staff), 'Vendeuses')}
+              {kpi(Number(c.customers), 'Clientes')}
+              {kpi(Number(c.prospects), 'Prospects')}
+              {kpi(fmt(c.debt), 'Crédits en cours', c.debt ? 'warn' : '')}
+            </div>
+            <p className="muted small">
+              {c.first_sale ? 'Première vente le ' + fmtDate(c.first_sale) + ' · dernière le ' + fmtDate(c.last_sale) : 'Aucune vente pour le moment'}
+              {Number(c.to_deliver) || Number(c.delivered) ? ' · livraisons : ' + c.to_deliver + ' en cours, ' + c.delivered + ' livrées' : ''}
+            </p>
+          </Card>
+
+          <Card title="Ventes des 30 derniers jours">
+            {!d.days.length ? <Empty>Aucune vente sur 30 jours.</Empty> : d.days.slice().reverse().map((x) => (
+              <div className="day" key={x.day}>
+                <div className="day-head static">
+                  <span className="cap">{fmtIso(x.day)} <span className="muted small">· {plural(Number(x.n), 'vente', 'ventes')}</span></span>
+                  <span className="b">{fmt(x.t)}</span>
+                </div>
+                <div className="bar"><span style={{ width: Math.round((Number(x.t) / maxDay) * 100) + '%' }} /></div>
+              </div>
+            ))}
+          </Card>
+
+          <Card title="Dernières ventes">
+            {!d.recent.length ? <Empty>Aucune vente.</Empty> : d.recent.map((x, i) => (
+              <div className="row" key={i}>
+                <div className="grow">
+                  <div>{fmtDate(x.at)} à {fmtTime(x.at)}</div>
+                  <div className="muted small">{plural(Number(x.items), 'article', 'articles')} · {payLabel(x.payment)}{x.seller ? ' · ' + x.seller : ''}</div>
+                </div>
+                {x.status === 'cancelled' ? <Pill tone="danger">Annulée</Pill> : <span className="b">{fmt(x.total)}</span>}
+              </div>
+            ))}
+          </Card>
+
+          {d.payments.length > 0 && (
+            <Card title="Moyens de paiement">
+              {d.payments.map((x) => (
+                <div className="row" key={x.method}>
+                  <span className="grow">{payLabel(x.method)} <span className="muted">· {plural(Number(x.n), 'vente', 'ventes')}</span></span>
+                  <span className="b">{fmt(x.t)}</span>
+                </div>
+              ))}
+            </Card>
+          )}
+
+          {d.top.length > 0 && (
+            <Card title="Produits les plus vendus">
+              {d.top.map((x) => (
+                <div className="row" key={x.name}>
+                  <span className="grow">{x.name} <span className="muted">· {x.q} vendu(s)</span></span>
+                  <span className="b">{fmt(x.t)}</span>
+                </div>
+              ))}
+            </Card>
+          )}
+
+          <Card title="Catalogue" right={<span className="muted">{plural(Number(c.products), 'produit', 'produits')}</span>}>
+            {!d.products.length ? <Empty>Aucun produit ajouté.</Empty> : d.products.map((x, i) => (
+              <div className="row" key={i}>
+                <span className="grow">{x.name}</span>
+                <span className="muted small">{x.stock == null ? '' : 'stock ' + x.stock + ' · '}</span>
+                <span className="b">{fmt(x.price)}</span>
+              </div>
+            ))}
+          </Card>
+          <p className="muted small">Les noms et numéros des clientes de cette boutique restent privés et ne sont pas affichés.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Shops() {
+  const [open, setOpen] = useState(null);
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
   const [q, setQ] = useState('');
@@ -39,6 +173,7 @@ function Shops() {
     return (rows || []).filter((s) => !t || (s.shop_name + ' ' + s.shop_email + ' ' + s.shop_phone).toLowerCase().includes(t));
   }, [rows, q]);
 
+  if (open) return <ShopDetail shop={open} onBack={() => setOpen(null)} />;
   if (!rows) return <Card>{err ? <ErrorText>{err}</ErrorText> : <div className="loading"><span className="spinner dark" /> Chargement…</div>}</Card>;
 
   const week = rows.filter((s) => activity(s).label === 'Active').length;
@@ -67,7 +202,7 @@ function Shops() {
           const a = activity(s);
           return (
             <div className="row wrap" key={s.shop_id}>
-              <div className="grow">
+              <button className="grow row-link" onClick={() => { setOpen(s); window.scrollTo(0, 0); }}>
                 <div className="b">{s.shop_name || 'Sans nom'}</div>
                 <div className="muted small">{s.shop_email}{s.shop_phone ? ' · ' + s.shop_phone : ''}</div>
                 <div className="muted small">
@@ -75,22 +210,15 @@ function Shops() {
                   {plural(Number(s.nb_sales), 'vente', 'ventes')} ({fmt(s.revenue)})
                   {s.last_sale_at ? ' · dernière vente le ' + fmtDate(s.last_sale_at) : ''}
                 </div>
-              </div>
+              </button>
               <Pill tone={a.tone}>{a.label}</Pill>
-              {s.shop_phone && (
-                <div className="row-actions">
-                  <a className="btn small whatsapp" target="_blank" rel="noopener noreferrer"
-                    href={waLink(s.shop_phone, 'Bonjour ' + (s.shop_name || '') + ', c\'est l\'équipe Yakodiay. Comment se passe l\'utilisation de l\'application ?')}>
-                    <Icon name="chat" size={16} /> WhatsApp
-                  </a>
-                </div>
-              )}
+              <Icon name="chevron" size={18} className="go" />
             </div>
           );
         })}
       </Card>
       <p className="muted small">
-        Par respect pour vos clientes, l'espace Admin montre uniquement des chiffres : vous ne voyez ni le détail des ventes ni les fiches clientes des boutiques.
+        Touchez une boutique pour voir son activité en détail. Les fiches clientes des boutiques (noms, numéros) restent privées.
       </p>
     </div>
   );

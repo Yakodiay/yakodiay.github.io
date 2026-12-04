@@ -3,35 +3,77 @@ import { Icon } from './ui.jsx';
 
 const Recognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
+const DICTATE_ERRORS = {
+  'not-allowed': "Micro bloqué. Cliquez sur le cadenas à gauche de l'adresse du site, puis Micro → Autoriser, et réessayez.",
+  'service-not-allowed': "Ce navigateur ne permet pas la dictée. Utilisez Google Chrome, ou le micro de votre clavier.",
+  network: "La dictée a besoin d'une connexion internet. Sinon, utilisez le micro de votre clavier.",
+  'no-speech': "Je n'ai rien entendu. Touchez le micro puis parlez tout de suite.",
+  'audio-capture': 'Aucun micro détecté sur cet appareil.',
+  'language-not-supported': "La dictée en français n'est pas disponible sur ce navigateur.",
+};
+
 /** Bouton micro : parlez, le texte s'écrit tout seul (Chrome / Android, connexion internet). */
 export function DictateButton({ onText, label = 'Dicter' }) {
   const [on, setOn] = useState(false);
+  const [msg, setMsg] = useState('');
   const rec = useRef(null);
   useEffect(() => () => rec.current && rec.current.abort(), []);
+  useEffect(() => {
+    if (!msg) return undefined;
+    const t = setTimeout(() => setMsg(''), 6000);
+    return () => clearTimeout(t);
+  }, [msg]);
   if (!Recognition) return null;
+
   function toggle() {
     if (on) {
-      rec.current && rec.current.stop();
+      if (rec.current) rec.current.stop();
       return;
     }
-    const r = new Recognition();
-    r.lang = 'fr-FR';
-    r.interimResults = false;
-    r.maxAlternatives = 1;
-    r.onresult = (e) => {
-      const t = Array.from(e.results).map((x) => x[0].transcript).join(' ').trim();
-      if (t) onText(t);
-    };
-    r.onend = () => setOn(false);
-    r.onerror = () => setOn(false);
-    rec.current = r;
-    setOn(true);
-    r.start();
+    if (!window.isSecureContext) {
+      setMsg('La dictée ne marche que sur le site sécurisé (https).');
+      return;
+    }
+    let r;
+    try {
+      r = new Recognition();
+      r.lang = 'fr-FR';
+      r.interimResults = false;
+      r.continuous = false;
+      r.maxAlternatives = 1;
+      let got = false;
+      r.onresult = (e) => {
+        const t = Array.from(e.results).map((x) => x[0].transcript).join(' ').trim();
+        if (t) {
+          got = true;
+          onText(t);
+        }
+      };
+      r.onerror = (e) => {
+        setOn(false);
+        if (e.error !== 'aborted') setMsg(DICTATE_ERRORS[e.error] || 'La dictée a échoué (' + e.error + '). Réessayez.');
+      };
+      r.onend = () => {
+        setOn(false);
+        if (!got) setMsg((m) => m || "Je n'ai rien entendu. Touchez le micro puis parlez tout de suite.");
+      };
+      rec.current = r;
+      r.start();
+      setMsg('');
+      setOn(true);
+    } catch (e) {
+      setOn(false);
+      setMsg("Impossible de démarrer la dictée sur ce navigateur. Utilisez le micro de votre clavier.");
+    }
   }
   return (
-    <button type="button" className={'mic' + (on ? ' on' : '')} onClick={toggle} aria-label={on ? 'Arrêter la dictée' : label} title={label}>
-      <Icon name="mic" size={18} />
-    </button>
+    <span className="mic-wrap">
+      <button type="button" className={'mic' + (on ? ' on' : '')} onClick={toggle} aria-label={on ? 'Arrêter la dictée' : label} title={label}>
+        <Icon name="mic" size={18} />
+      </button>
+      {on && <span className="mic-tip">Parlez maintenant…</span>}
+      {!on && msg && <span className="mic-tip err" role="alert">{msg}</span>}
+    </span>
   );
 }
 

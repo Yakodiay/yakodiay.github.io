@@ -360,3 +360,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--v
 .icon-btn.add-code { width: 46px; height: 46px; border: 1.5px solid var(--border); border-radius: 12px; flex-shrink: 0; }
 .link-btn { align-self: center; }
 .stack > .link-btn { justify-content: center; }
+.icon-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.day-head.static { cursor: default; }
+.row .go { transform: rotate(-90deg); color: var(--muted); flex-shrink: 0; }
+.mic-wrap { position: relative; display: inline-flex; flex-shrink: 0; }
+.mic-tip { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: max-content; max-width: 260px; background: #1d1b20; color: #fff; font-size: 13px; line-height: 1.35; padding: 8px 10px; border-radius: 10px; box-shadow: var(--shadow); }
+.mic-tip.err { background: var(--danger); }
