@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { DAY, PAYMENTS, dayKey, dayLabel, errMsg, fmt, fmtDate, fmtIso, fmtTime, plural, receiptNo, todayIso } from '../lib/format.js';
 import { remainingOf } from '../lib/clients.js';
-import { Button, Card, Empty, ErrorText, Icon, Pill, Segmented, useToast } from '../components/ui.jsx';
+import { Button, Card, Empty, ErrorText, Icon, PayDot, Pill, Segmented, useToast } from '../components/ui.jsx';
 
 const PERIODS = [
   { id: 'today', label: "Aujourd'hui" },
@@ -204,7 +204,7 @@ export function Summary({ openReceipt }) {
       <Card title="Par moyen de paiement">
         {!byPay.length ? <Empty>Aucune vente sur la période.</Empty> : byPay.map(([k, v]) => (
           <div className="row" key={k}>
-            <span className="grow">{(PAYMENTS.find((p) => p.id === k) || { label: k }).label} <span className="muted">· {plural(v.n, 'vente', 'ventes')}</span></span>
+            <span className="grow"><PayDot p={PAYMENTS.find((p) => p.id === k)} />{(PAYMENTS.find((p) => p.id === k) || { label: k }).label} <span className="muted">· {plural(v.n, 'vente', 'ventes')}</span></span>
             <span className="b">{fmt(v.t)}</span>
           </div>
         ))}

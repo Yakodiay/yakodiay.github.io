@@ -37,6 +37,10 @@ const PATHS = {
   userplus: 'M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM20 8v6M23 11h-6',
   phone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z',
   mail: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6',
+  cash: 'M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 12h.01M18 12h.01',
+  card: 'M2 5h20v14H2zM2 10h20M6 15h4',
+  clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
+  contact: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
   shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4',
   alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
 };
@@ -152,7 +156,7 @@ export function ToastProvider({ children }) {
 }
 
 // ---------- Vignette produit ----------
-const HUES = [340, 280, 25, 200, 150, 45, 0, 310];
+const HUES = [215, 200, 230, 190, 245, 205, 180, 225];
 export function Thumb({ name, photo, size = 48 }) {
   if (photo) return <img className="thumb" src={photo} alt="" style={{ width: size, height: size }} />;
   const h = HUES[[...String(name)].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
@@ -198,4 +202,25 @@ export function WhatsAppComposer({ phone, initial, label = 'Envoyer sur WhatsApp
       </div>
     </div>
   );
+}
+
+/** Moyens de paiement en cercles de couleur. */
+export function PayPicker({ value, onChange, options, small }) {
+  return (
+    <div className={'paygrid' + (small ? ' small' : '')} role="radiogroup" aria-label="Moyen de paiement">
+      {options.map((p) => (
+        <button key={p.id} type="button" role="radio" aria-checked={value === p.id} className={'payopt' + (value === p.id ? ' on' : '')}
+          style={{ '--c': p.color }} onClick={() => onChange(p.id)}>
+          <span className="disc">{p.icon ? <Icon name={p.icon} size={small ? 18 : 22} /> : p.mark}</span>
+          {p.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Petit rond de couleur devant un moyen de paiement (listes). */
+export function PayDot({ p }) {
+  if (!p) return null;
+  return <span className="pdot" style={{ '--c': p.color }}>{p.icon ? <Icon name={p.icon} size={12} /> : p.mark}</span>;
 }

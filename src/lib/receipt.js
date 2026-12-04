@@ -19,8 +19,8 @@ export async function buildReceiptPdf(sale, shop) {
   const M = 14;
   const H = 290 + items.length * 30 + (shop && shop.receipt_note ? 30 : 0);
   const page = doc.addPage([W, H]);
-  const brand = rgb(0.655, 0.063, 0.235);
-  const muted = rgb(0.42, 0.39, 0.45);
+  const brand = rgb(0.122, 0.388, 0.839);
+  const muted = rgb(0.36, 0.42, 0.5);
   let y = H - 28;
 
   const text = (s, x, size, f = font, color = rgb(0.11, 0.1, 0.13)) =>

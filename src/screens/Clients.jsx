@@ -4,7 +4,8 @@ import {
   DELIVERY, PAYMENTS, deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, plural, prettyPhone, receiptNo, todayIso,
 } from '../lib/format.js';
 import { customerStats, prospectAlert, remainingOf, zonesOf } from '../lib/clients.js';
-import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, WhatsAppComposer, useToast } from '../components/ui.jsx';
+import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Pill, Segmented, WhatsAppComposer, useToast } from '../components/ui.jsx';
+import { saveContacts } from '../lib/contacts.js';
 import { DictateButton, VoiceNote } from '../components/Voice.jsx';
 
 const DOT = { ok: 'dot-ok', pending: 'dot-warn', late: 'dot-bad', none: '' };
@@ -64,12 +65,8 @@ function Ledger({ client, st }) {
             <input type="number" inputMode="numeric" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Montant reçu" aria-label="Montant reçu" />
             <Button variant="primary" icon="wallet" busy={busy} onClick={pay}>Encaisser</Button>
           </div>
-          <div className="chips tight">
-            {PAYMENTS.filter((p) => p.id !== 'credit').map((p) => (
-              <button key={p.id} className={'chip small' + (method === p.id ? ' on' : '')} onClick={() => setMethod(p.id)}>{p.label}</button>
-            ))}
-            <button className="chip small" onClick={() => setAmount(String(L.debt))}>Tout ({fmt(L.debt)})</button>
-          </div>
+          <button type="button" className="link-btn" onClick={() => setAmount(String(L.debt))}>Tout payer ({fmt(L.debt)})</button>
+          <PayPicker small value={method} onChange={setMethod} options={PAYMENTS.filter((p) => p.id !== 'credit')} />
           <ErrorText>{err}</ErrorText>
         </div>
       )}
@@ -121,6 +118,11 @@ function ClientDetail({ client, onBack, openReceipt }) {
         </div>
         <Pill tone={st.tier.tone}>{st.tier.label}</Pill>
       </div>
+      {client.phone && (
+        <button type="button" className="link-btn" onClick={() => saveContacts([{ ...client, zone, address }], shop && shop.company)}>
+          <Icon name="contact" size={16} /> Enregistrer dans mon téléphone
+        </button>
+      )}
       {st.inactive && (
         <div className="note warn"><Icon name="bell" size={16} /> Aucun achat depuis {st.since} jours : pensez à la relancer.</div>
       )}

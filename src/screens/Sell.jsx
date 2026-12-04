@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { zonesOf } from '../lib/clients.js';
 import { PAYMENTS, errMsg, fmt, plural } from '../lib/format.js';
-import { Button, Card, Empty, ErrorText, Field, Icon, Thumb, useToast } from '../components/ui.jsx';
+import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Thumb, useToast } from '../components/ui.jsx';
 import { Scanner } from '../components/Scanner.jsx';
 import { DictateButton } from '../components/Voice.jsx';
 
@@ -270,11 +270,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
         )}
         <div className="pay">
           <span className="field-label">Paiement</span>
-          <div className="chips">
-            {PAYMENTS.map((p) => (
-              <button key={p.id} className={'chip pay-' + p.id + (payment === p.id ? ' on' : '')} onClick={() => setPayment(p.id)}>{p.label}</button>
-            ))}
-          </div>
+          <PayPicker value={payment} onChange={setPayment} options={PAYMENTS} />
         </div>
         {payment === 'credit' && (
           <div className="sub-form grid2">

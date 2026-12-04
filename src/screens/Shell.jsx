@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { sb } from '../lib/supabase.js';
 import { DEFAULT_MESSAGES, errMsg, fmtTime, messageTemplate } from '../lib/format.js';
-import { exportCustomers, exportProducts, exportSales } from '../lib/exports.js';
+import { exportProducts, exportSales } from '../lib/exports.js';
+import { saveContacts } from '../lib/contacts.js';
 import { Button, ErrorText, Field, Icon, Sheet, useToast } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { Sell } from './Sell.jsx';
@@ -85,11 +86,17 @@ function Settings({ onClose }) {
       <ErrorText>{err}</ErrorText>
       <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer</Button>
 
+      <h4 className="sub">Contacts des clientes</h4>
+      <Button block icon="contact" onClick={async () => {
+        const n = await saveContacts(customers, shop && shop.company);
+        if (n) toast(n + ' contact(s) prêts : ouvrez le fichier pour les ajouter au téléphone');
+        else toast('Aucune cliente avec un numéro');
+      }}>Enregistrer toutes les clientes dans mon téléphone</Button>
+
       <h4 className="sub">Exporter vers Excel</h4>
       <div className="grid2">
-        <Button icon="download" onClick={() => exportSales(sales)}>Ventes</Button>
-        <Button icon="download" onClick={() => exportProducts(products)}>Produits</Button>
-        <Button icon="download" onClick={() => exportCustomers(customers, sales)}>Clientes</Button>
+        <Button icon="download" onClick={() => exportSales(sales, 6)}>Ventes (6 mois)</Button>
+        <Button icon="download" onClick={() => exportProducts(products)}>Stock</Button>
       </div>
 
       <h4 className="sub">Compte</h4>

@@ -1,10 +1,10 @@
 export const PAYMENTS = [
-  { id: 'especes', label: 'Espèces' },
-  { id: 'wave', label: 'Wave' },
-  { id: 'orange_money', label: 'Orange Money' },
-  { id: 'free_money', label: 'Free Money' },
-  { id: 'carte', label: 'Carte' },
-  { id: 'credit', label: 'À crédit' },
+  { id: 'especes', label: 'Espèces', color: '#1f8a5b', icon: 'cash' },
+  { id: 'wave', label: 'Wave', color: '#1dc8f2', mark: 'W' },
+  { id: 'orange_money', label: 'Orange Money', color: '#ff7900', mark: 'OM' },
+  { id: 'free_money', label: 'Free Money', color: '#cd0067', mark: 'FM' },
+  { id: 'carte', label: 'Carte', color: '#15305a', icon: 'card' },
+  { id: 'credit', label: 'À crédit', color: '#e0a100', icon: 'clock' },
 ];
 export const paymentLabel = (id) => (PAYMENTS.find((p) => p.id === id) || { label: id || '—' }).label;
 
