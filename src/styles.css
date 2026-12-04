@@ -1,8 +1,8 @@
 :root {
-  --bg: #f3f6fb;
+  --bg: #dfe9fa;
   --surface: #ffffff;
-  --surface-2: #f7f9fd;
-  --border: #e2e8f2;
+  --surface-2: #f2f6fd;
+  --border: #d6e1f2;
   --text: #0f1c2e;
   --muted: #5d6b80;
   --brand: #1f63d6;
@@ -377,3 +377,5 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--v
 .paygrid.small .disc { width: 40px; height: 40px; font-size: 13px; }
 .paygrid.small { grid-template-columns: repeat(5, 1fr); }
 .pdot { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff; font-size: 9px; font-weight: 800; vertical-align: -6px; margin-right: 6px; }
+body { background: linear-gradient(180deg, #d4e3fa 0%, var(--bg) 280px, var(--bg) 100%) fixed; }
+.login { background: radial-gradient(circle at 20% 0%, #c6dafb, transparent 55%), radial-gradient(circle at 100% 100%, #cfe0fa, transparent 55%), var(--bg); }

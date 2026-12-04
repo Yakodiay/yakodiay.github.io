@@ -2,7 +2,7 @@
 // - pages : réseau d'abord (toujours la dernière version), copie de secours hors ligne
 // - fichiers de l'app (js, css, images) : copie locale, mise à jour en arrière-plan
 // - Supabase (données) n'est jamais mis en cache ici
-const CACHE = 'yakodiay-v1';
+const CACHE = 'yakodiay-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
@@ -20,7 +20,8 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      // no-cache : demande toujours au serveur la dernière version (évite les 10 min de cache de GitHub)
+      fetch(new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' }))
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put('./', copy));
