@@ -377,5 +377,28 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--v
 .paygrid.small .disc { width: 40px; height: 40px; font-size: 13px; }
 .paygrid.small { grid-template-columns: repeat(5, 1fr); }
 .pdot { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff; font-size: 9px; font-weight: 800; vertical-align: -6px; margin-right: 6px; }
-body { background: linear-gradient(180deg, #d4e3fa 0%, var(--bg) 280px, var(--bg) 100%) fixed; }
 .login { background: radial-gradient(circle at 20% 0%, #c6dafb, transparent 55%), radial-gradient(circle at 100% 100%, #cfe0fa, transparent 55%), var(--bg); }
+
+/* ---- Fond et barre du bas en couleur ---- */
+html { background: #15305a; }
+body { background: linear-gradient(165deg, #2a72e5 0%, #1a56bd 40%, #15305a 100%) fixed; min-height: 100vh; }
+.top { background: linear-gradient(120deg, #2a72e5, #1f63d6); box-shadow: 0 4px 16px rgba(6, 20, 50, 0.2); }
+.card { border-color: transparent; box-shadow: 0 6px 24px rgba(6, 20, 50, 0.22); }
+.seg { border-color: transparent; box-shadow: 0 6px 24px rgba(6, 20, 50, 0.22); }
+.screen > .loading, .stack-lg > .loading { color: #fff; }
+.screen > p, .stack-lg > p, .screen > .muted, .stack-lg > .muted { color: rgba(255, 255, 255, 0.85); }
+.stack-lg > .note.warn { background: #fff6e0; }
+.admin-banner { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.25); }
+.tabs {
+  background: linear-gradient(90deg, #15305a, #1a4a9c); backdrop-filter: none;
+  border-top: none; box-shadow: 0 -6px 20px rgba(6, 20, 50, 0.25);
+}
+.tabs button { color: rgba(255, 255, 255, 0.65); }
+.tabs button.on { color: #fff; }
+.tabs button.on svg { background: rgba(255, 255, 255, 0.18); border-radius: 12px; padding: 4px 14px; box-sizing: content-box; }
+.tabs button.on::before { display: none; }
+.tabs .badge { background: #ff9f1c; color: #15305a; }
+.login { background: radial-gradient(circle at 20% 0%, rgba(255,255,255,.18), transparent 55%), linear-gradient(165deg, #2a72e5 0%, #1a56bd 45%, #15305a 100%); }
+.login-brand h1 { color: #fff; }
+.login-brand p { color: rgba(255, 255, 255, 0.85); }
+.login .legal-links a { color: rgba(255, 255, 255, 0.9); }
