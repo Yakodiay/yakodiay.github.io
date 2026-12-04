@@ -125,20 +125,20 @@ export function Products() {
               <Icon name="image" size={16} /> Choisir dans la galerie
               <input type="file" accept="image/*" hidden onChange={onPhoto} />
             </label>
-            {f.photo && <Button small variant="ghost" onClick={() => setF({ ...f, photo: '' })}>Retirer la photo</Button>}
+            {f.photo && <button type="button" className="link-btn danger" onClick={() => setF({ ...f, photo: '' })}><Icon name="trash" size={15} /> Retirer la photo</button>}
           </div>
         </div>
         <Field label="Code-barres (facultatif)">
           <div className="inline">
             <input value={f.barcode} onChange={set('barcode')} inputMode="numeric" placeholder="Ex. 6111000000011" autoComplete="off" />
-            <Button icon="scan" onClick={() => setScan(true)} aria-label="Scanner le code-barres">Scanner</Button>
+            <button type="button" className="scan-btn" onClick={() => setScan(true)} aria-label="Scanner le code-barres"><Icon name="scan" size={20} /></button>
           </div>
         </Field>
         {scan && <Scanner onCode={onCode} onClose={() => setScan(false)} />}
         <ErrorText>{err}</ErrorText>
         <div className="stack">
-          <Button variant="primary" block busy={busy} onClick={save}>{editing ? 'Enregistrer' : 'Ajouter le produit'}</Button>
-          {editing && <Button block onClick={reset}>Annuler la modification</Button>}
+          <Button variant="primary" block icon={editing ? 'save' : 'plus'} busy={busy} onClick={save}>{editing ? 'Enregistrer' : 'Ajouter le produit'}</Button>
+          {editing && <button type="button" className="link-btn" onClick={reset}><Icon name="x" size={15} /> Annuler la modification</button>}
         </div>
       </Card>
 

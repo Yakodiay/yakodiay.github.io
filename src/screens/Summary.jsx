@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
-import { DAY, PAYMENTS, dayKey, dayLabel, errMsg, fmt, fmtDate, fmtTime, plural, receiptNo, todayIso } from '../lib/format.js';
-import { Button, Card, Empty, ErrorText, Pill, Segmented, useToast } from '../components/ui.jsx';
+import { DAY, PAYMENTS, dayKey, dayLabel, errMsg, fmt, fmtDate, fmtIso, fmtTime, plural, receiptNo, todayIso } from '../lib/format.js';
+import { remainingOf } from '../lib/clients.js';
+import { Button, Card, Empty, ErrorText, Icon, Pill, Segmented, useToast } from '../components/ui.jsx';
 
 const PERIODS = [
   { id: 'today', label: "Aujourd'hui" },
@@ -57,7 +58,7 @@ function Team() {
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Prénom et nom" autoComplete="off" />
         <input type="password" inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder="Code à 4 chiffres" autoComplete="off" />
         <ErrorText>{err}</ErrorText>
-        <Button type="submit" busy={busy} icon="plus">Ajouter ce membre</Button>
+        <Button type="submit" busy={busy} icon="userplus">Ajouter ce membre</Button>
       </form>
       <div className="list">
         {!staff.length ? (
@@ -70,10 +71,8 @@ function Team() {
                 <div className="muted small">Accès protégé par code</div>
               </div>
               {m.failed_attempts >= 5 ? <Pill tone="warn">Bloquée</Pill> : <Pill tone="violet">Code défini</Pill>}
-              <div className="row-actions">
-                <Button small onClick={() => reset(m)}>Réinitialiser le code</Button>
-                <Button small variant="danger-ghost" onClick={() => remove(m)}>Retirer</Button>
-              </div>
+              <button className="icon-btn" onClick={() => reset(m)} aria-label={'Nouveau code pour ' + m.name} title="Nouveau code"><Icon name="key" size={18} /></button>
+              <button className="icon-btn danger" onClick={() => remove(m)} aria-label={'Retirer ' + m.name} title="Retirer"><Icon name="trash" size={18} /></button>
             </div>
           ))
         )}
@@ -83,7 +82,8 @@ function Team() {
 }
 
 export function Summary({ openReceipt }) {
-  const { sales, customers, prospects, products, pending, actions } = useShop();
+  const { sales, customers, pending, actions } = useShop();
+  const [openDays, setOpenDays] = useState({});
   const [period, setPeriod] = useState('7');
 
   const inPeriod = useMemo(() => {
@@ -95,8 +95,15 @@ export function Summary({ openReceipt }) {
 
   const total = paid.reduce((t, s) => t + s.total, 0);
   const count = paid.length;
-  const due = prospects.filter((p) => p.follow_up && p.follow_up <= todayIso()).length;
-  const outCount = products.filter((p) => p.stock != null && p.stock <= 0).length;
+  const startToday = new Date().setHours(0, 0, 0, 0);
+  const todaySales = sales.filter((s) => s.status === 'paid' && Date.parse(s.created_at) >= startToday);
+  const todayTotal = todaySales.reduce((t, s) => t + s.total, 0);
+  const debts = sales.filter((s) => remainingOf(s) > 0);
+  const debtTotal = debts.reduce((t, s) => t + remainingOf(s), 0);
+  const debtLate = debts.filter((s) => s.due_date && s.due_date < todayIso()).reduce((t, s) => t + remainingOf(s), 0);
+  const debtors = new Set(debts.map((s) => s.customer_id)).size;
+  const creditPeriod = paid.filter((s) => s.payment_method === 'credit');
+  const creditTotal = creditPeriod.reduce((t, s) => t + s.total, 0);
 
   const group = (keyFn) => {
     const m = {};
@@ -148,13 +155,36 @@ export function Summary({ openReceipt }) {
           <strong>{fmt(total)}</strong>
           <span className="muted">{plural(count, 'vente', 'ventes')} · panier moyen {fmt(count ? Math.round(total / count) : 0)}</span>
         </div>
-        <div className="kpis">
+        <div className="kpis three">
+          {kpi(fmt(todayTotal), "Ventes du jour (" + todaySales.length + ')')}
           {kpi(customers.length, 'Clientes')}
-          {kpi(prospects.length, 'Prospects')}
-          {kpi(due, 'Prospects à relancer', due ? 'warn' : '')}
-          {kpi(outCount, 'Produits en rupture', outCount ? 'bad' : '')}
+          {kpi(fmt(debtTotal), 'Dettes clientes', debtLate ? 'bad' : debtTotal ? 'warn' : '')}
         </div>
+        {creditPeriod.length > 0 && (
+          <div className="note warn">
+            Dont {plural(creditPeriod.length, 'vente', 'ventes')} à crédit sur la période : {fmt(creditTotal)}
+          </div>
+        )}
       </Card>
+
+      {debtTotal > 0 && (
+        <Card title="Dettes clientes" right={<span className="muted">{plural(debtors, 'cliente', 'clientes')}</span>}>
+          {debtLate > 0 && <div className="note bad">En retard : {fmt(debtLate)}</div>}
+          {debts.sort((a, b) => (a.due_date || '') < (b.due_date || '') ? -1 : 1).slice(0, 8).map((s) => {
+            const late = s.due_date && s.due_date < todayIso();
+            return (
+              <button className="row clickable" key={s.id} onClick={() => openReceipt(s)}>
+                <div className="grow">
+                  <div className="b">{s.customer_name}</div>
+                  <div className="muted small">{receiptNo(s)}{s.due_date ? ' · échéance ' + fmtIso(s.due_date) : ''}</div>
+                </div>
+                <span className={'b ' + (late ? 'bad' : 'warn')}>{fmt(remainingOf(s))}</span>
+              </button>
+            );
+          })}
+          <p className="muted small">Pour encaisser un paiement, ouvrez la fiche de la cliente dans l'onglet Clients.</p>
+        </Card>
+      )}
 
       {pending.length > 0 && (
         <Card title="Ventes en attente d'envoi" right={<Button small icon="refresh" onClick={() => actions.retryPending()}>Réessayer</Button>}>
@@ -165,7 +195,7 @@ export function Summary({ openReceipt }) {
                 <div className="muted small">{fmtDate(p.created_at)} {fmtTime(p.created_at)} · {fmt(p.total)}</div>
                 {p.error && <div className="err small">Refusée : {p.error}</div>}
               </div>
-              {p.error && <Button small variant="danger-ghost" onClick={() => actions.dropPending(p.client_ref)}>Supprimer</Button>}
+              {p.error && <button className="icon-btn danger" onClick={() => actions.dropPending(p.client_ref)} aria-label="Supprimer"><Icon name="trash" size={18} /></button>}
             </div>
           ))}
         </Card>
@@ -204,26 +234,36 @@ export function Summary({ openReceipt }) {
         {!days.length ? (
           <Empty>Aucune vente pour l'instant.</Empty>
         ) : (
-          days.map((d) => (
-            <div className="day" key={d.ts}>
-              <div className="day-head">
-                <span className="b cap">{dayLabel(d.ts)}</span>
-                <span className="b">{fmt(d.total)}</span>
-              </div>
+          days.map((d, i) => {
+            const isOpen = openDays[d.ts] ?? i === 0;
+            return (
+            <div className={'day' + (isOpen ? ' open' : '')} key={d.ts}>
+              <button className="day-head" onClick={() => setOpenDays({ ...openDays, [d.ts]: !isOpen })} aria-expanded={isOpen}>
+                <span className="b cap">{dayLabel(d.ts)} <span className="muted small">· {plural(d.items.length, 'vente', 'ventes')}</span></span>
+                <span className="b">{fmt(d.total)} <Icon name="chevron" size={16} className="chev" /></span>
+              </button>
               <div className="bar"><span style={{ width: Math.round((d.total / maxDay) * 100) + '%' }} /></div>
-              {d.items.map((s) => (
+              {isOpen && d.items.map((s) => (
                 <button className="row clickable" key={s.id} onClick={() => openReceipt(s)}>
                   <div className="grow">
                     <div className="b">{s.customer_name}</div>
                     <div className="muted small">
-                      {receiptNo(s)} · {fmtTime(s.created_at)} · {(s.sale_items || []).reduce((a, l) => a + l.qty, 0)} art.
+                      <b>{fmtTime(s.created_at)}</b> · {receiptNo(s)} · {(s.sale_items || []).reduce((a, l) => a + l.qty, 0)} art.
                     </div>
                   </div>
-                  {s.status === 'cancelled' ? <Pill tone="danger">Annulée</Pill> : <span className="b">{fmt(s.total)}</span>}
+                  <div className="end">
+                    {s.status === 'cancelled' ? <Pill tone="danger">Annulée</Pill> : <span className="b">{fmt(s.total)}</span>}
+                    {s.status === 'paid' && s.payment_method === 'credit' && (
+                      <Pill tone={remainingOf(s) ? (s.due_date && s.due_date < todayIso() ? 'danger' : 'warn') : 'ok'}>
+                        {remainingOf(s) ? 'Crédit · reste ' + fmt(remainingOf(s)) : 'Crédit soldé'}
+                      </Pill>
+                    )}
+                  </div>
                 </button>
               ))}
             </div>
-          ))
+            );
+          })
         )}
       </Card>
     </div>

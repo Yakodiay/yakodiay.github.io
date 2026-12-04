@@ -7,14 +7,15 @@ import { Button, ErrorText, Field, Icon, Sheet, useToast } from '../components/u
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { Sell } from './Sell.jsx';
 import { Summary } from './Summary.jsx';
-import { Clients } from './Clients.jsx';
+import { Clients, useClientAlerts } from './Clients.jsx';
 import { Products } from './Products.jsx';
+import { Admin } from './Admin.jsx';
 
 const TABS = [
-  { id: 'sale', label: 'Vente', icon: 'sale' },
-  { id: 'sales', label: 'Synthèse', icon: 'chart' },
-  { id: 'clients', label: 'Clients', icon: 'users' },
+  { id: 'sale', label: 'Ventes', icon: 'sale' },
   { id: 'products', label: 'Produits', icon: 'box' },
+  { id: 'clients', label: 'Clients', icon: 'users' },
+  { id: 'sales', label: 'Synthèse', icon: 'chart' },
 ];
 const SYNC = {
   ok: { label: 'Enregistré en ligne', cls: 'ok' },
@@ -34,6 +35,8 @@ function Settings({ onClose }) {
     msg_receipt: messageTemplate(shop, 'msg_receipt'),
     msg_client: messageTemplate(shop, 'msg_client'),
     msg_prospect: messageTemplate(shop, 'msg_prospect'),
+    msg_promo: messageTemplate(shop, 'msg_promo'),
+    inactivity_days: String((shop && shop.inactivity_days) || 30),
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -43,7 +46,7 @@ function Settings({ onClose }) {
     setBusy(true);
     setErr('');
     try {
-      await actions.updateShop(f);
+      await actions.updateShop({ ...f, inactivity_days: Number(f.inactivity_days) });
       toast('Informations enregistrées');
     } catch (e) {
       setErr(errMsg(e));
@@ -62,15 +65,25 @@ function Settings({ onClose }) {
       <p className="muted small">
         Ces messages sont proposés quand vous écrivez à une cliente ; vous pouvez encore les modifier juste avant l'envoi.
         Ces mots sont remplacés automatiquement : <code>{'{cliente}'}</code> <code>{'{boutique}'}</code>{' '}
-        <code>{'{recu}'}</code> <code>{'{montant}'}</code> <code>{'{interet}'}</code>
+        <code>{'{recu}'}</code> <code>{'{montant}'}</code> <code>{'{interet}'}</code> <code>{'{zone}'}</code>
       </p>
       <Field label="Envoi du reçu"><textarea rows={3} value={f.msg_receipt} onChange={set('msg_receipt')} /></Field>
       <Field label="Relance d'une cliente"><textarea rows={3} value={f.msg_client} onChange={set('msg_client')} /></Field>
       <Field label="Relance d'un prospect"><textarea rows={3} value={f.msg_prospect} onChange={set('msg_prospect')} /></Field>
+      <Field label="Promotion livraison groupée (par zone)"><textarea rows={3} value={f.msg_promo} onChange={set('msg_promo')} /></Field>
+
+      <h4 className="sub">Alertes</h4>
+      <Field label="Alerter quand une cliente ou un prospect n'a pas donné de nouvelles depuis">
+        <select value={f.inactivity_days} onChange={set('inactivity_days')}>
+          <option value="30">30 jours</option>
+          <option value="60">60 jours</option>
+          <option value="90">90 jours</option>
+        </select>
+      </Field>
       <button type="button" className="link muted" onClick={() => setF({ ...f, ...DEFAULT_MESSAGES })}>Revenir aux messages proposés</button>
 
       <ErrorText>{err}</ErrorText>
-      <Button variant="primary" block busy={busy} onClick={save}>Enregistrer</Button>
+      <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer</Button>
 
       <h4 className="sub">Exporter vers Excel</h4>
       <div className="grid2">
@@ -81,12 +94,20 @@ function Settings({ onClose }) {
 
       <h4 className="sub">Compte</h4>
       <Button block icon="logout" onClick={() => sb.auth.signOut()}>Se déconnecter</Button>
+      <div className="legal-links">
+        <a href="./confidentialite.html" target="_blank" rel="noopener">Confidentialité</a>
+        <a href="./conditions.html" target="_blank" rel="noopener">Conditions d'utilisation</a>
+        <a href="./supprimer-compte.html" target="_blank" rel="noopener">Supprimer mon compte</a>
+      </div>
     </Sheet>
   );
 }
 
 export function Shell() {
-  const { shop, sync, loaded, pending } = useShop();
+  const { shop, sync, loaded, pending, isAdmin } = useShop();
+  const tabs = isAdmin ? [...TABS, { id: 'admin', label: 'Admin', icon: 'shield' }] : TABS;
+  const alerts = useClientAlerts();
+  const badge = alerts.late + alerts.inactive + alerts.prospects + alerts.toDeliver;
   const [tab, setTab] = useState('sale');
   const [clock, setClock] = useState(fmtTime(Date.now()));
   const [settings, setSettings] = useState(false);
@@ -137,15 +158,17 @@ export function Shell() {
             {tab === 'sales' && <Summary {...shared} />}
             {tab === 'clients' && <Clients {...shared} />}
             {tab === 'products' && <Products {...shared} />}
+            {tab === 'admin' && isAdmin && <Admin />}
           </>
         )}
       </main>
 
-      <nav className="tabs" aria-label="Navigation principale">
-        {TABS.map((t) => (
+      <nav className="tabs" aria-label="Navigation principale" style={{ gridTemplateColumns: 'repeat(' + tabs.length + ', 1fr)' }}>
+        {tabs.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
             <Icon name={t.icon} size={22} />
             <span>{t.label}</span>
+            {t.id === 'clients' && badge > 0 && <b className="badge" aria-label={badge + ' alertes'}>{badge > 99 ? '99+' : badge}</b>}
           </button>
         ))}
       </nav>

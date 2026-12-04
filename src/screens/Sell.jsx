@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
+import { zonesOf } from '../lib/clients.js';
 import { PAYMENTS, errMsg, fmt, plural } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Thumb, useToast } from '../components/ui.jsx';
 import { Scanner } from '../components/Scanner.jsx';
+import { DictateButton } from '../components/Voice.jsx';
 
 export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked }) {
   const { products, staff, pending, customers, actions } = useShop();
@@ -17,6 +19,11 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   const [scan, setScan] = useState(false);
   const [scanMsg, setScanMsg] = useState('');
   const [payment, setPayment] = useState('especes');
+  const [dueDays, setDueDays] = useState('30');
+  const [deposit, setDeposit] = useState('');
+  const [delivery, setDelivery] = useState(false);
+  const [zone, setZone] = useState('');
+  const [address, setAddress] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -29,6 +36,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   }, [prefill, clearPrefill]);
 
   const team = staff.filter((m) => m.active);
+  const zones = useMemo(() => zonesOf(customers), [customers]);
   const seller = team.find((m) => m.id === sellerId);
   const isUnlocked = seller && unlocked === seller.id;
 
@@ -125,13 +133,28 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
         }
       }
     }
+    const dep = parseInt(deposit, 10) || 0;
+    if (payment === 'credit' && dep > total) return setErr("L'acompte ne peut pas dépasser le total.");
+    if (delivery && !zone.trim()) return setErr('Indiquez la zone de livraison.');
+    const due = new Date(Date.now() + Number(dueDays) * 86400000);
+    const extras = {
+      dueDate: payment === 'credit' ? due.toISOString().slice(0, 10) : null,
+      deposit: payment === 'credit' ? dep : 0,
+      delivery,
+      zone: zone.trim(),
+      address: address.trim(),
+    };
     setBusy(true);
     try {
-      const sale = await actions.createSale({ items: lines, customerName: name.trim(), customerPhone: phone.trim(), payment, staff: seller || null });
+      const sale = await actions.createSale({ items: lines, customerName: name.trim(), customerPhone: phone.trim(), payment, staff: seller || null, extras });
       setCart({});
       setName('');
       setPhone('');
       setPayment('especes');
+      setDeposit('');
+      setDelivery(false);
+      setZone('');
+      setAddress('');
       setScanMsg('');
       openReceipt(sale);
       toast(sale.pending ? 'Vente gardée sur le téléphone (hors ligne)' : 'Vente enregistrée');
@@ -147,7 +170,10 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       <Card title="Cliente">
         <div className="grid2">
           <Field label="Nom de la cliente">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Awa Diop" autoComplete="off" />
+            <div className="with-mic">
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Awa Diop" autoComplete="off" />
+              <DictateButton label="Dicter le nom" onText={(t) => setName(t.replace(/\.$/, ''))} />
+            </div>
           </Field>
           <Field label="Numéro WhatsApp">
             <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="Ex. 77 123 45 67" autoComplete="off" />
@@ -156,7 +182,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
         {known.length > 0 && (
           <div className="chips">
             {known.map((c) => (
-              <button key={c.id} className="chip" onClick={() => { setName(c.name); setPhone(c.phone || ''); }}>
+              <button key={c.id} className="chip" onClick={() => { setName(c.name); setPhone(c.phone || ''); setZone(c.zone || ''); setAddress(c.address || ''); }}>
                 <Icon name="users" size={14} /> {c.name}
               </button>
             ))}
@@ -182,17 +208,20 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
         )}
       </Card>
 
-      <Card>
-        <Button variant="primary" block icon="scan" onClick={() => { setErr(''); setScan(true); }}>Scanner un code-barres</Button>
-        {scan && <Scanner onCode={addByCode} onClose={() => setScan(false)} />}
-        {scanMsg && <div className="okmsg">{scanMsg}</div>}
-        <form className="inline" onSubmit={(e) => { e.preventDefault(); if (code.trim()) { addByCode(code); setCode(''); } }}>
-          <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" placeholder="Ou saisissez le code" autoComplete="off" />
-          <Button type="submit">Ajouter</Button>
+      <Card className="compact">
+        <form className="scanbar" onSubmit={(e) => { e.preventDefault(); if (code.trim()) { addByCode(code); setCode(''); } }}>
+          <button type="button" className="scan-btn" onClick={() => { setErr(''); setScan(!scan); }} aria-label="Scanner un code-barres">
+            <Icon name="scan" size={20} />
+          </button>
+          <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" placeholder="Code-barres" autoComplete="off" aria-label="Code-barres" />
+          <button type="submit" className="icon-btn add-code" aria-label="Ajouter ce code"><Icon name="plus" size={20} /></button>
         </form>
-        <div className="search">
+        {scan && <Scanner onCode={addByCode} onClose={() => setScan(false)} />}
+        {scanMsg && <div className="okmsg small">{scanMsg}</div>}
+        <div className="search with-mic">
           <Icon name="search" size={18} />
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un produit" aria-label="Rechercher un produit" />
+          <DictateButton label="Dicter le produit" onText={(t) => setSearch(t.replace(/\.$/, ''))} />
         </div>
       </Card>
 
@@ -247,9 +276,39 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
             ))}
           </div>
         </div>
+        {payment === 'credit' && (
+          <div className="sub-form grid2">
+            <Field label="À payer dans">
+              <select value={dueDays} onChange={(e) => setDueDays(e.target.value)}>
+                <option value="7">7 jours</option>
+                <option value="15">15 jours</option>
+                <option value="30">30 jours</option>
+                <option value="60">60 jours</option>
+              </select>
+            </Field>
+            <Field label="Acompte versé (FCFA)">
+              <input type="number" inputMode="numeric" min="0" value={deposit} onChange={(e) => setDeposit(e.target.value)} placeholder="0" />
+            </Field>
+          </div>
+        )}
+        <label className="check">
+          <input type="checkbox" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />
+          <span><b>À livrer</b> : suivre cette commande (validée, en livraison, livrée)</span>
+        </label>
+        {delivery && (
+          <div className="sub-form grid2">
+            <Field label="Zone / quartier">
+              <input value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Ex. Médina" list="zones-list" />
+            </Field>
+            <Field label="Adresse précise">
+              <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Ex. Rue 11 x 22" />
+            </Field>
+          </div>
+        )}
+        <datalist id="zones-list">{zones.map((z) => <option key={z} value={z} />)}</datalist>
         <div className="total"><span>Total</span><span>{fmt(total)}</span></div>
         <ErrorText>{err}</ErrorText>
-        <Button variant="primary" block busy={busy} onClick={validate}>Valider la vente</Button>
+        <Button variant="primary" block icon="check" busy={busy} onClick={validate}>Valider la vente</Button>
       </Card>
 
       {lines.length > 0 && (

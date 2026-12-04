@@ -21,6 +21,7 @@ export function Login() {
   const [err, setErr] = useState(configured ? '' : 'Application non configurée : renseignez la clé Supabase dans src/config.js.');
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);
+  const [accept, setAccept] = useState(false);
   const signup = mode === 'signup';
 
   async function submit(e) {
@@ -31,6 +32,9 @@ export function Login() {
     if (signup && !company.trim()) return setErr('Saisissez le nom de votre entreprise.');
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr('Saisissez une adresse email valide.');
     if (pwd.length < 6) return setErr('Le mot de passe doit contenir au moins 6 caractères.');
+    if (signup && (pwd.length < 8 || !/[0-9]/.test(pwd) || !/[a-zA-Z]/.test(pwd)))
+      return setErr('Pour votre sécurité : au moins 8 caractères, avec des lettres et des chiffres.');
+    if (signup && !accept) return setErr("Acceptez les conditions d'utilisation pour créer votre compte.");
     setBusy(true);
     const r = signup
       ? await sb.auth.signUp({ email: email.trim(), password: pwd, options: { data: { company: company.trim() }, emailRedirectTo: siteUrl() } })
@@ -71,16 +75,28 @@ export function Login() {
           <input type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contact@maboutique.sn" autoComplete="email" />
         </Field>
         <Field label="Mot de passe">
-          <PasswordInput value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder="Au moins 6 caractères" autoComplete={signup ? 'new-password' : 'current-password'} />
+          <PasswordInput value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder={signup ? '8 caractères, lettres et chiffres' : 'Votre mot de passe'} autoComplete={signup ? 'new-password' : 'current-password'} />
         </Field>
+        {signup && (
+          <label className="check">
+            <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
+            <span>J'accepte les <a href="./conditions.html" target="_blank" rel="noopener">conditions d'utilisation</a> et la{' '}
+              <a href="./confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a>.</span>
+          </label>
+        )}
         <ErrorText>{err}</ErrorText>
         {ok && <div className="okmsg">{ok}</div>}
-        <Button variant="primary" block busy={busy} type="submit">{signup ? 'Créer mon compte' : 'Se connecter'}</Button>
+        <Button variant="primary" block icon={signup ? 'userplus' : 'login'} busy={busy} type="submit">{signup ? 'Créer mon compte' : 'Se connecter'}</Button>
         <button type="button" className="link" onClick={() => { setMode(signup ? 'login' : 'signup'); setErr(''); setOk(''); }}>
           {signup ? 'Déjà un compte ? Se connecter' : 'Pas encore de compte ? Créer un compte'}
         </button>
         {!signup && <button type="button" className="link muted" onClick={forgot}>Mot de passe oublié</button>}
       </form>
+      <div className="legal-links">
+        <a href="./confidentialite.html">Confidentialité</a>
+        <a href="./conditions.html">Conditions</a>
+        <a href="./supprimer-compte.html">Supprimer un compte</a>
+      </div>
     </div>
   );
 }
@@ -91,7 +107,7 @@ export function NewPasswordSheet({ onDone }) {
   const [busy, setBusy] = useState(false);
   async function save(e) {
     e.preventDefault();
-    if (pwd.length < 6) return setErr('Au moins 6 caractères.');
+    if (pwd.length < 8 || !/[0-9]/.test(pwd) || !/[a-zA-Z]/.test(pwd)) return setErr('Au moins 8 caractères, avec des lettres et des chiffres.');
     setBusy(true);
     const r = await sb.auth.updateUser({ password: pwd });
     setBusy(false);
@@ -107,7 +123,7 @@ export function NewPasswordSheet({ onDone }) {
             <PasswordInput value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="new-password" autoFocus />
           </Field>
           <ErrorText>{err}</ErrorText>
-          <Button variant="primary" block busy={busy} type="submit">Enregistrer</Button>
+          <Button variant="primary" block icon="save" busy={busy} type="submit">Enregistrer</Button>
         </div>
       </form>
     </div>

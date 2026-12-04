@@ -457,3 +457,404 @@ begin
     end;
   end loop;
 end $$;
+
+-- ---------------------------------------------------------------------
+-- 1. Administrateurs (adresse email qui voit l'espace Admin)
+--    Pour changer d'adresse : modifiez l'email ci-dessous et relancez,
+--    ou exécutez :  delete from public.admins where email = 'ancienne@adresse.com';
+-- ---------------------------------------------------------------------
+create table if not exists public.admins (
+  email      text primary key check (email = lower(email)),
+  created_at timestamptz not null default now()
+);
+alter table public.admins enable row level security;
+revoke all on public.admins from anon, authenticated;
+
+insert into public.admins (email) values ('maremouhamed77@gmail.com') on conflict do nothing;
+
+-- Vrai seulement pour un compte connecté, à l'email confirmé, présent dans la liste
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1
+    from auth.users u
+    join public.admins a on a.email = lower(u.email)
+    where u.id = auth.uid() and u.email_confirmed_at is not null
+  )
+$$;
+
+-- ---------------------------------------------------------------------
+-- 2. Vue d'ensemble des boutiques (chiffres seulement, pas le détail
+--    des ventes ni les clientes des boutiques)
+-- ---------------------------------------------------------------------
+create or replace function public.admin_shops()
+returns table (
+  shop_id        uuid,
+  shop_email     text,
+  shop_name      text,
+  shop_phone     text,
+  shop_address   text,
+  signed_up_at   timestamptz,
+  last_login_at  timestamptz,
+  nb_products    bigint,
+  nb_customers   bigint,
+  nb_staff       bigint,
+  nb_sales       bigint,
+  revenue        bigint,
+  nb_sales_30d   bigint,
+  revenue_30d    bigint,
+  last_sale_at   timestamptz
+)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Accès réservé à l''administrateur.';
+  end if;
+  return query
+  select
+    u.id,
+    u.email::text,
+    coalesce(s.company, ''),
+    coalesce(s.phone, ''),
+    coalesce(s.address, ''),
+    u.created_at,
+    u.last_sign_in_at,
+    (select count(*) from public.products p where p.shop_id = u.id and not p.archived),
+    (select count(*) from public.customers c where c.shop_id = u.id),
+    (select count(*) from public.staff st where st.shop_id = u.id),
+    (select count(*) from public.sales x where x.shop_id = u.id and x.status = 'paid'),
+    (select coalesce(sum(x.total), 0) from public.sales x where x.shop_id = u.id and x.status = 'paid')::bigint,
+    (select count(*) from public.sales x where x.shop_id = u.id and x.status = 'paid' and x.created_at > now() - interval '30 days'),
+    (select coalesce(sum(x.total), 0) from public.sales x
+      where x.shop_id = u.id and x.status = 'paid' and x.created_at > now() - interval '30 days')::bigint,
+    (select max(x.created_at) from public.sales x where x.shop_id = u.id)
+  from auth.users u
+  left join public.shops s on s.user_id = u.id
+  order by u.created_at desc;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 3. Prospects de Yakodiay (les boutiques que vous démarchez)
+-- ---------------------------------------------------------------------
+create table if not exists public.admin_leads (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null check (length(trim(name)) between 1 and 120),
+  contact    text not null default '' check (length(contact) <= 120),
+  phone      text check (phone is null or length(phone) <= 20),
+  city       text not null default '' check (length(city) <= 80),
+  status     text not null default 'a_contacter'
+             check (status in ('a_contacter', 'contacte', 'demo', 'client', 'perdu')),
+  notes      text not null default '' check (length(notes) <= 2000),
+  follow_up  date,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.admin_leads enable row level security;
+drop policy if exists "Admin seulement" on public.admin_leads;
+create policy "Admin seulement" on public.admin_leads for all to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+revoke all on public.admin_leads from anon, authenticated;
+grant select, insert, update, delete on public.admin_leads to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 4. Sécurité : limites de taille (empêche de remplir la base avec des
+--    textes ou photos géantes). NOT VALID = les données existantes ne
+--    sont pas bloquées, seules les nouvelles sont contrôlées.
+-- ---------------------------------------------------------------------
+do $$
+declare
+  c record;
+begin
+  for c in
+    select * from (values
+      ('products',   'products_name_len',      'check (length(name) <= 120)'),
+      ('products',   'products_barcode_len',   'check (barcode is null or length(barcode) <= 64)'),
+      ('products',   'products_photo_len',     'check (photo is null or length(photo) <= 600000)'),
+      ('products',   'products_price_max',     'check (price <= 1000000000)'),
+      ('products',   'products_stock_range',   'check (stock is null or stock between 0 and 10000000)'),
+      ('products',   'products_low_stock_rng', 'check (low_stock between 0 and 100000)'),
+      ('customers',  'customers_name_len',     'check (length(name) <= 120)'),
+      ('customers',  'customers_phone_len',    'check (phone is null or length(phone) <= 20)'),
+      ('customers',  'customers_notes_len',    'check (length(notes) <= 2000)'),
+      ('prospects',  'prospects_name_len',     'check (length(name) <= 120)'),
+      ('prospects',  'prospects_phone_len',    'check (phone is null or length(phone) <= 20)'),
+      ('prospects',  'prospects_interest_len', 'check (length(interest) <= 200)'),
+      ('prospects',  'prospects_notes_len',    'check (length(notes) <= 2000)'),
+      ('staff',      'staff_name_len',         'check (length(name) <= 80)'),
+      ('sale_items', 'sale_items_qty_max',     'check (qty <= 100000)'),
+      ('shops',      'shops_company_len',      'check (length(company) <= 120)'),
+      ('shops',      'shops_phone_len',        'check (length(phone) <= 30)'),
+      ('shops',      'shops_address_len',      'check (length(address) <= 200)'),
+      ('shops',      'shops_note_len',         'check (length(receipt_note) <= 300)'),
+      ('shops',      'shops_msgs_len',         'check (length(msg_receipt) <= 1000 and length(msg_client) <= 1000 and length(msg_prospect) <= 1000)')
+    ) as t(tbl, name, def)
+  loop
+    if not exists (select 1 from pg_constraint where conname = c.name) then
+      execute format('alter table public.%I add constraint %I %s not valid', c.tbl, c.name, c.def);
+    end if;
+  end loop;
+end $$;
+
+-- Fonctions : chemin de recherche figé (recommandé par le contrôle de sécurité Supabase)
+alter function public.norm_phone(text) set search_path = public;
+alter function public.lock_shop(uuid) set search_path = public;
+
+-- Droits d'exécution
+revoke execute on function public.is_admin(), public.admin_shops() from public, anon;
+grant execute on function public.is_admin(), public.admin_shops() to authenticated;
+
+-- =====================================================================
+-- 5. Zones de livraison, notes vocales, alertes d'inactivité
+-- =====================================================================
+alter table public.customers add column if not exists zone text not null default '';
+alter table public.customers add column if not exists address text not null default '';
+alter table public.customers add column if not exists voice_note text;
+alter table public.prospects add column if not exists zone text not null default '';
+alter table public.prospects add column if not exists voice_note text;
+alter table public.prospects add column if not exists updated_at timestamptz not null default now();
+alter table public.shops add column if not exists inactivity_days integer not null default 30;
+alter table public.shops add column if not exists msg_promo text not null default
+  'Bonjour {cliente} ! {boutique} organise une livraison groupée à {zone} : profitez-en, la livraison est à petit prix. Souhaitez-vous que je vous réserve quelque chose ?';
+
+-- =====================================================================
+-- 6. Ardoise (ventes à crédit, paiements) et suivi des commandes
+-- =====================================================================
+alter table public.sales add column if not exists amount_paid integer not null default 0;
+alter table public.sales add column if not exists due_date date;
+alter table public.sales add column if not exists delivery_status text;
+alter table public.sales add column if not exists delivery_zone text not null default '';
+alter table public.sales add column if not exists delivery_address text not null default '';
+alter table public.sales add column if not exists delivered_at timestamptz;
+
+-- Les ventes déjà payées comptant sont « à jour »
+update public.sales set amount_paid = total where payment_method <> 'credit' and amount_paid = 0;
+
+create table if not exists public.payments (
+  id          uuid primary key default gen_random_uuid(),
+  shop_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  customer_id uuid references public.customers (id) on delete set null,
+  sale_id     uuid references public.sales (id) on delete set null,
+  amount      integer not null check (amount > 0),
+  method      text not null default 'especes',
+  created_at  timestamptz not null default now()
+);
+create index if not exists payments_shop_idx on public.payments (shop_id, created_at desc);
+alter table public.payments enable row level security;
+drop policy if exists "Ma boutique" on public.payments;
+create policy "Ma boutique" on public.payments for all to authenticated
+  using (shop_id = (select auth.uid())) with check (shop_id = (select auth.uid()));
+revoke all on public.payments from anon, authenticated;
+grant select on public.payments to authenticated;
+
+do $$
+declare
+  c record;
+begin
+  for c in
+    select * from (values
+      ('customers', 'customers_zone_len',    'check (length(zone) <= 80 and length(address) <= 200)'),
+      ('customers', 'customers_voice_len',   'check (voice_note is null or length(voice_note) <= 1500000)'),
+      ('prospects', 'prospects_zone_len',    'check (length(zone) <= 80)'),
+      ('prospects', 'prospects_voice_len',   'check (voice_note is null or length(voice_note) <= 1500000)'),
+      ('shops',     'shops_inactivity_days', 'check (inactivity_days in (30, 60, 90))'),
+      ('shops',     'shops_promo_len',       'check (length(msg_promo) <= 1000)'),
+      ('sales',     'sales_delivery_status', 'check (delivery_status is null or delivery_status in (''validee'', ''en_livraison'', ''livree''))'),
+      ('sales',     'sales_delivery_len',    'check (length(delivery_zone) <= 80 and length(delivery_address) <= 200)'),
+      ('sales',     'sales_amount_paid',     'check (amount_paid >= 0)')
+    ) as t(tbl, name, def)
+  loop
+    if not exists (select 1 from pg_constraint where conname = c.name) then
+      execute format('alter table public.%I add constraint %I %s not valid', c.tbl, c.name, c.def);
+    end if;
+  end loop;
+end $$;
+
+-- Nouvelle version de la vente : échéance, acompte, livraison
+drop function if exists public.create_sale(jsonb, text, text, text, uuid, uuid);
+create or replace function public.create_sale(
+  p_items            jsonb,
+  p_customer_name    text,
+  p_customer_phone   text default null,
+  p_payment          text default 'especes',
+  p_staff_id         uuid default null,
+  p_client_ref       uuid default null,
+  p_due_date         date default null,
+  p_deposit          integer default 0,
+  p_delivery         boolean default false,
+  p_delivery_zone    text default '',
+  p_delivery_address text default ''
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_shop  uuid := auth.uid();
+  v_sale  public.sales;
+  v_staff public.staff;
+  v_prod  public.products;
+  v_item  jsonb;
+  v_qty   integer;
+  v_num   integer;
+  v_total integer := 0;
+  v_phone text := public.norm_phone(p_customer_phone);
+  v_name  text := trim(coalesce(p_customer_name, ''));
+  v_zone  text := trim(coalesce(p_delivery_zone, ''));
+  v_addr  text := trim(coalesce(p_delivery_address, ''));
+  v_cust  uuid;
+begin
+  if v_shop is null then raise exception 'Non connecté'; end if;
+  perform public.lock_shop(v_shop);
+
+  if p_client_ref is not null then
+    select * into v_sale from public.sales where shop_id = v_shop and client_ref = p_client_ref;
+    if found then return public.sale_json(v_sale.id); end if;
+  end if;
+
+  if v_name = '' then raise exception 'Saisissez le nom de la cliente.'; end if;
+  if length(v_name) > 120 or length(v_zone) > 80 or length(v_addr) > 200 then raise exception 'Texte trop long.'; end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'Le panier est vide.';
+  end if;
+  if jsonb_array_length(p_items) > 200 then raise exception 'Panier trop grand.'; end if;
+  if p_payment not in ('especes', 'wave', 'orange_money', 'free_money', 'carte', 'credit') then
+    raise exception 'Moyen de paiement inconnu.';
+  end if;
+  if coalesce(p_deposit, 0) < 0 then raise exception 'Acompte invalide.'; end if;
+  if p_staff_id is not null then
+    select * into v_staff from public.staff where id = p_staff_id and shop_id = v_shop and active;
+    if not found then raise exception 'Vendeuse inconnue.'; end if;
+  end if;
+
+  if v_phone is not null then
+    select id into v_cust from public.customers where shop_id = v_shop and phone = v_phone;
+  else
+    select id into v_cust from public.customers
+      where shop_id = v_shop and (phone is null or phone = '') and lower(name) = lower(v_name) limit 1;
+  end if;
+  if v_cust is null then
+    insert into public.customers (shop_id, name, phone, zone, address)
+    values (v_shop, v_name, v_phone, v_zone, v_addr) returning id into v_cust;
+  else
+    update public.customers
+       set name = v_name,
+           zone = case when v_zone <> '' then v_zone else zone end,
+           address = case when v_addr <> '' then v_addr else address end
+     where id = v_cust;
+  end if;
+
+  select coalesce(max(number), 0) + 1 into v_num from public.sales where shop_id = v_shop;
+  insert into public.sales (shop_id, number, client_ref, customer_id, customer_name, customer_phone,
+                            staff_id, staff_name, payment_method, total, due_date,
+                            delivery_status, delivery_zone, delivery_address)
+  values (v_shop, v_num, p_client_ref, v_cust, v_name, v_phone, v_staff.id, v_staff.name, p_payment, 0,
+          case when p_payment = 'credit' then coalesce(p_due_date, current_date + 30) end,
+          case when p_delivery then 'validee' end,
+          case when p_delivery then v_zone else '' end,
+          case when p_delivery then v_addr else '' end)
+  returning * into v_sale;
+
+  for v_item in select * from jsonb_array_elements(p_items) loop
+    v_qty := (v_item ->> 'qty')::integer;
+    if v_qty is null or v_qty <= 0 or v_qty > 100000 then raise exception 'Quantité invalide.'; end if;
+    select * into v_prod from public.products
+      where id = (v_item ->> 'product_id')::uuid and shop_id = v_shop and not archived for update;
+    if not found then raise exception 'Un produit du panier n''existe plus.'; end if;
+    if v_prod.stock is not null and v_prod.stock < v_qty then
+      raise exception 'Stock insuffisant pour % (reste %).', v_prod.name, v_prod.stock;
+    end if;
+    insert into public.sale_items (sale_id, shop_id, product_id, name, unit_price, qty, line_total)
+    values (v_sale.id, v_shop, v_prod.id, v_prod.name, v_prod.price, v_qty, v_prod.price * v_qty);
+    v_total := v_total + v_prod.price * v_qty;
+    if v_prod.stock is not null then
+      update public.products set stock = stock - v_qty, updated_at = now() where id = v_prod.id;
+    end if;
+    insert into public.stock_moves (shop_id, product_id, product_name, type, qty, ref)
+    values (v_shop, v_prod.id, v_prod.name, 'vente', -v_qty, 'Reçu n°' || v_num);
+  end loop;
+
+  if p_payment = 'credit' and coalesce(p_deposit, 0) > v_total then
+    raise exception 'L''acompte dépasse le total de la vente.';
+  end if;
+  update public.sales
+     set total = v_total,
+         amount_paid = case when p_payment = 'credit' then coalesce(p_deposit, 0) else v_total end
+   where id = v_sale.id;
+  if p_payment = 'credit' and coalesce(p_deposit, 0) > 0 then
+    insert into public.payments (shop_id, customer_id, sale_id, amount, method)
+    values (v_shop, v_cust, v_sale.id, p_deposit, 'acompte');
+  end if;
+
+  delete from public.prospects
+   where shop_id = v_shop
+     and ((v_phone is not null and public.norm_phone(phone) = v_phone) or lower(trim(name)) = lower(v_name));
+
+  return public.sale_json(v_sale.id);
+end $$;
+
+-- Paiement d'une dette : réparti sur les ventes à crédit les plus anciennes
+create or replace function public.record_payment(p_customer_id uuid, p_amount integer, p_method text default 'especes')
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  v_shop uuid := auth.uid();
+  v_left integer := p_amount;
+  v_debt integer;
+  v_sale public.sales;
+  v_part integer;
+begin
+  if v_shop is null then raise exception 'Non connecté'; end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'Saisissez un montant supérieur à 0.'; end if;
+  if p_method not in ('especes', 'wave', 'orange_money', 'free_money', 'carte') then
+    raise exception 'Moyen de paiement inconnu.';
+  end if;
+  perform public.lock_shop(v_shop);
+  select coalesce(sum(total - amount_paid), 0) into v_debt
+    from public.sales where shop_id = v_shop and customer_id = p_customer_id and status = 'paid' and amount_paid < total;
+  if v_debt = 0 then raise exception 'Cette cliente n''a pas de dette.'; end if;
+  if p_amount > v_debt then raise exception 'Le montant dépasse la dette (%).', v_debt; end if;
+
+  for v_sale in
+    select * from public.sales
+     where shop_id = v_shop and customer_id = p_customer_id and status = 'paid' and amount_paid < total
+     order by coalesce(due_date, created_at::date), created_at
+     for update
+  loop
+    exit when v_left <= 0;
+    v_part := least(v_left, v_sale.total - v_sale.amount_paid);
+    update public.sales set amount_paid = amount_paid + v_part where id = v_sale.id;
+    insert into public.payments (shop_id, customer_id, sale_id, amount, method)
+    values (v_shop, p_customer_id, v_sale.id, v_part, p_method);
+    v_left := v_left - v_part;
+  end loop;
+  return v_debt - p_amount;
+end $$;
+
+-- Suivi des commandes : validée → en cours de livraison → livrée
+create or replace function public.set_delivery_status(p_sale_id uuid, p_status text)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Non connecté'; end if;
+  if p_status is not null and p_status not in ('validee', 'en_livraison', 'livree') then
+    raise exception 'Statut inconnu.';
+  end if;
+  update public.sales
+     set delivery_status = p_status,
+         delivered_at = case when p_status = 'livree' then now() else null end
+   where id = p_sale_id and shop_id = auth.uid();
+  if not found then raise exception 'Commande introuvable.'; end if;
+end $$;
+
+revoke execute on function
+  public.create_sale(jsonb, text, text, text, uuid, uuid, date, integer, boolean, text, text),
+  public.record_payment(uuid, integer, text), public.set_delivery_status(uuid, text)
+from public, anon;
+grant execute on function
+  public.create_sale(jsonb, text, text, text, uuid, uuid, date, integer, boolean, text, text),
+  public.record_payment(uuid, integer, text), public.set_delivery_status(uuid, text)
+to authenticated;
+
+-- Mise à jour en direct des paiements entre téléphones
+do $$
+begin
+  execute 'alter publication supabase_realtime add table public.payments';
+exception when others then null;
+end $$;

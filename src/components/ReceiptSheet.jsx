@@ -1,41 +1,44 @@
 import { useState } from 'react';
 import { useShop } from '../lib/store.jsx';
-import { errMsg, fillMessage, fmt, fmtDate, fmtTime, paymentLabel, prettyPhone, receiptNo } from '../lib/format.js';
+import { deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, paymentLabel, prettyPhone, receiptNo, todayIso } from '../lib/format.js';
+import { remainingOf } from '../lib/clients.js';
 import { buildReceiptPdf, downloadFile, shareReceipt } from '../lib/receipt.js';
-import { Button, ErrorText, Pill, Sheet, WhatsAppComposer, useToast } from './ui.jsx';
+import { ErrorText, Icon, Pill, Sheet, useToast } from './ui.jsx';
 
 export function ReceiptSheet({ sale: initial, onClose }) {
   const { shop, sales, actions } = useShop();
   const toast = useToast();
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
-  // Toujours afficher la version la plus récente (ex. après annulation)
+  // Toujours afficher la version la plus récente (ex. après annulation ou paiement)
   const sale = (!initial.pending && sales.find((s) => s.id === initial.id)) || initial;
   const cancelled = sale.status === 'cancelled';
+  const rest = remainingOf(sale);
+  const late = rest > 0 && sale.due_date && sale.due_date < todayIso();
+  const dl = deliveryOf(sale.delivery_status);
   const message = fillMessage(shop, 'msg_receipt', {
     cliente: sale.customer_name,
     recu: receiptNo(sale),
     montant: fmt(sale.total),
-  });
+  }) + (rest > 0 ? ' Reste à payer : ' + fmt(rest) + (sale.due_date ? ' avant le ' + fmtIso(sale.due_date) : '') + '.' : '');
 
-  async function share() {
+  async function send() {
     setBusy('share');
+    setErr('');
     try {
       const r = await shareReceipt(sale, shop, message);
-      if (r === 'downloaded') toast('PDF téléchargé : joignez-le dans WhatsApp');
+      if (r === 'downloaded') toast('PDF téléchargé : joignez-le dans la discussion WhatsApp');
     } catch (e) {
       setErr(errMsg(e));
     }
     setBusy('');
   }
   async function download() {
-    setBusy('dl');
     try {
       downloadFile(await buildReceiptPdf(sale, shop));
     } catch (e) {
       setErr(errMsg(e));
     }
-    setBusy('');
   }
   async function cancel() {
     if (!window.confirm('Annuler la vente ' + receiptNo(sale) + ' ? Le stock sera remis.')) return;
@@ -73,32 +76,33 @@ export function ReceiptSheet({ sale: initial, onClose }) {
           <span>Total</span>
           <span>{fmt(sale.total)}</span>
         </div>
-        {cancelled && <Pill tone="danger">Vente annulée</Pill>}
+        <div className="chips tight">
+          {cancelled && <Pill tone="danger">Vente annulée</Pill>}
+          {!cancelled && sale.payment_method === 'credit' && (
+            rest > 0
+              ? <Pill tone={late ? 'danger' : 'warn'}>À crédit · reste {fmt(rest)}{sale.due_date ? ' · avant le ' + fmtIso(sale.due_date) : ''}</Pill>
+              : <Pill tone="ok">Crédit soldé</Pill>
+          )}
+          {!cancelled && dl && <Pill tone={dl.tone}>{dl.label}{sale.delivery_zone ? ' · ' + sale.delivery_zone : ''}</Pill>}
+        </div>
         {sale.pending && (
           <div className="note warn">
             Pas de connexion : la vente est gardée sur ce téléphone et sera envoyée automatiquement dès le retour du réseau.
-            Le numéro de reçu sera attribué à ce moment-là.
           </div>
         )}
       </div>
       <ErrorText>{err}</ErrorText>
-      <div className="stack">
-        {!sale.pending && !cancelled && (
-          <Button variant="primary" block icon="share" busy={busy === 'share'} onClick={share}>
-            Envoyer le reçu PDF
-          </Button>
-        )}
-        {sale.customer_phone && <WhatsAppComposer phone={sale.customer_phone} initial={message} label="Ouvrir la discussion WhatsApp" />}
-        {!sale.pending && (
-          <Button block icon="download" busy={busy === 'dl'} onClick={download}>Télécharger le PDF</Button>
-        )}
-        {!sale.pending && !cancelled && (
-          <Button block variant="danger-ghost" busy={busy === 'cancel'} onClick={cancel}>Annuler cette vente</Button>
-        )}
-      </div>
-      <p className="muted small">
-        « Envoyer le reçu PDF » ouvre le partage du téléphone : choisissez WhatsApp puis la cliente.
-      </p>
+      {!sale.pending && !cancelled && (
+        <button className="btn whatsapp block" onClick={send} disabled={busy === 'share'}>
+          {busy === 'share' ? <span className="spinner" /> : <Icon name="chat" size={18} />} Envoyer le reçu PDF sur WhatsApp
+        </button>
+      )}
+      {!sale.pending && (
+        <div className="small-actions">
+          <button className="link-btn" onClick={download}><Icon name="download" size={15} /> Télécharger</button>
+          {!cancelled && <button className="link-btn danger" onClick={cancel} disabled={busy === 'cancel'}><Icon name="x" size={15} /> Annuler la vente</button>}
+        </div>
+      )}
     </Sheet>
   );
 }

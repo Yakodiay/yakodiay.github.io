@@ -1,4 +1,4 @@
-import { fmt, fmtDate, fmtTime, paymentLabel, prettyPhone, receiptNo } from './format.js';
+import { fmt, fmtDate, fmtIso, fmtTime, paymentLabel, prettyPhone, receiptNo, waLink } from './format.js';
 
 // Les polices standard du PDF ne connaissent que l'alphabet latin
 const clean = (s) =>
@@ -17,7 +17,7 @@ export async function buildReceiptPdf(sale, shop) {
   const items = sale.sale_items || [];
   const W = 226; // 80 mm
   const M = 14;
-  const H = 250 + items.length * 30 + (shop && shop.receipt_note ? 30 : 0);
+  const H = 290 + items.length * 30 + (shop && shop.receipt_note ? 30 : 0);
   const page = doc.addPage([W, H]);
   const brand = rgb(0.655, 0.063, 0.235);
   const muted = rgb(0.42, 0.39, 0.45);
@@ -85,6 +85,13 @@ export async function buildReceiptPdf(sale, shop) {
   y -= 15;
   text('Payé par : ' + paymentLabel(sale.payment_method), M, 8, font, muted);
   y -= 12;
+  if (sale.payment_method === 'credit') {
+    const paid = sale.amount_paid || 0;
+    text('Déjà payé : ' + fmt(paid), M, 8, font, muted);
+    y -= 12;
+    text('Reste à payer : ' + fmt(Math.max(0, sale.total - paid)) + (sale.due_date ? ' (avant le ' + fmtIso(sale.due_date) + ')' : ''), M, 8, bold, brand);
+    y -= 12;
+  }
   if (sale.status === 'cancelled') { text('VENTE ANNULÉE', M, 10, bold, brand); y -= 14; }
   y -= 8;
   if (shop && shop.receipt_note) {
@@ -110,7 +117,10 @@ export function downloadFile(file) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-/** Partage le PDF (WhatsApp, etc.) si le téléphone le permet, sinon le télécharge. */
+/**
+ * Envoie le reçu PDF : sur téléphone, ouvre le partage (choisir WhatsApp) ;
+ * sinon télécharge le PDF et ouvre la discussion WhatsApp de la cliente.
+ */
 export async function shareReceipt(sale, shop, message) {
   const file = await buildReceiptPdf(sale, shop);
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -122,5 +132,6 @@ export async function shareReceipt(sale, shop, message) {
     }
   }
   downloadFile(file);
+  if (sale.customer_phone) window.open(waLink(sale.customer_phone, message), '_blank', 'noopener');
   return 'downloaded';
 }

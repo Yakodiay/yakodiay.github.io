@@ -11,7 +11,7 @@ export const paymentLabel = (id) => (PAYMENTS.find((p) => p.id === id) || { labe
 export const DAY = 86400000;
 
 export function fmt(n) {
-  return (Number(n) || 0).toLocaleString('fr-FR').replace(/[  ]/g, ' ') + ' FCFA';
+  return (Number(n) || 0).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ') + ' FCFA';
 }
 export function fmtDate(ts) {
   return new Date(ts).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -120,7 +120,16 @@ export const DEFAULT_MESSAGES = {
     "Bonjour {cliente}, j'espère que vous allez bien ! C'est {boutique}. Cela fait un moment qu'on ne vous a pas vue : nous avons reçu de nouveaux articles qui pourraient vous plaire. Voulez-vous que je vous envoie des photos ?",
   msg_prospect:
     "Bonjour {cliente}, c'est {boutique}. Merci encore pour notre échange au sujet de {interet} ! C'est toujours disponible : souhaitez-vous que je vous le réserve ?",
+  msg_promo:
+    'Bonjour {cliente} ! {boutique} organise une livraison groupée à {zone} : profitez-en, la livraison est à petit prix. Souhaitez-vous que je vous réserve quelque chose ?',
 };
+
+export const DELIVERY = [
+  { id: 'validee', label: 'Commande validée', short: 'Validée', tone: 'violet', next: 'en_livraison', nextLabel: 'Passer en livraison' },
+  { id: 'en_livraison', label: 'En cours de livraison', short: 'En livraison', tone: 'warn', next: 'livree', nextLabel: 'Marquer livrée' },
+  { id: 'livree', label: 'Livrée', short: 'Livrée', tone: 'ok', next: null },
+];
+export const deliveryOf = (id) => DELIVERY.find((d) => d.id === id);
 
 // Anciennes phrases par défaut : remplacées automatiquement par les nouvelles
 const OLD_DEFAULTS = [
@@ -135,7 +144,7 @@ export function messageTemplate(shop, key) {
   return !t || OLD_DEFAULTS.includes(t) ? DEFAULT_MESSAGES[key] : t;
 }
 
-/** Remplace {cliente}, {boutique}, {recu}, {montant}, {interet} dans un message. */
+/** Remplace {cliente}, {boutique}, {recu}, {montant}, {interet}, {zone} dans un message. */
 export function fillMessage(shop, key, vars) {
   const all = { boutique: (shop && shop.company) || 'notre boutique', ...vars };
   return messageTemplate(shop, key).replace(/\{(\w+)\}/g, (m, k) => (all[k] != null ? String(all[k]) : m));

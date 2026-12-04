@@ -1,36 +1,110 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
-import { DAY, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, plural, prettyPhone, receiptNo, todayIso } from '../lib/format.js';
+import {
+  DELIVERY, PAYMENTS, deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, plural, prettyPhone, receiptNo, todayIso,
+} from '../lib/format.js';
+import { customerStats, prospectAlert, remainingOf, zonesOf } from '../lib/clients.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, WhatsAppComposer, useToast } from '../components/ui.jsx';
+import { DictateButton, VoiceNote } from '../components/Voice.jsx';
 
-function statsFor(c, sales) {
-  const mine = sales.filter((s) => s.customer_id === c.id && s.status === 'paid');
-  const last = mine.reduce((m, s) => Math.max(m, Date.parse(s.created_at)), 0);
-  const total = mine.reduce((t, s) => t + s.total, 0);
-  let status = { tone: 'violet', label: 'Nouvelle' };
-  if (!mine.length) status = { tone: 'neutral', label: 'Sans achat' };
-  else if ((Date.now() - last) / DAY > 30) status = { tone: 'warn', label: 'À relancer' };
-  else if (mine.length >= 2) status = { tone: 'ok', label: 'Fidèle' };
-  if (c.follow_up && c.follow_up <= todayIso()) status = { tone: 'warn', label: 'À relancer' };
-  return { mine, last, total, count: mine.length, status };
+const DOT = { ok: 'dot-ok', pending: 'dot-warn', late: 'dot-bad', none: '' };
+
+// ---------------------------------------------------------------- Ardoise
+function Ledger({ client, st }) {
+  const { actions } = useShop();
+  const toast = useToast();
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState('especes');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const L = st.ledger;
+  if (L.status === 'none') return null;
+
+  async function pay() {
+    const a = parseInt(amount, 10);
+    if (!(a > 0)) return setErr('Saisissez un montant.');
+    if (a > L.debt) return setErr('Le montant dépasse la dette (' + fmt(L.debt) + ').');
+    setBusy(true);
+    setErr('');
+    try {
+      await actions.recordPayment(client.id, a, method);
+      setAmount('');
+      toast('Paiement enregistré');
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className={'ledger ' + L.status}>
+      <div className="ledger-head">
+        <span><Icon name="wallet" size={18} /> Ardoise</span>
+        <strong>{L.debt ? fmt(L.debt) : 'À jour'}</strong>
+      </div>
+      <div className="ledger-status">
+        {L.status === 'late' && <>En retard : {fmt(L.late)} dépassent l'échéance</>}
+        {L.status === 'pending' && <>Paiement en cours, dans les délais</>}
+        {L.status === 'ok' && <>Toutes les ventes à crédit sont payées</>}
+      </div>
+      {L.open.map((s) => (
+        <div className="row" key={s.id}>
+          <div className="grow">
+            <div>{receiptNo(s)} · {fmtDate(s.created_at)}</div>
+            <div className="muted small">
+              Total {fmt(s.total)} · payé {fmt(s.amount_paid || 0)}{s.due_date ? ' · échéance ' + fmtIso(s.due_date) : ''}
+            </div>
+          </div>
+          <span className={'b ' + (s.due_date && s.due_date < todayIso() ? 'bad' : 'warn')}>{fmt(remainingOf(s))}</span>
+        </div>
+      ))}
+      {L.debt > 0 && (
+        <div className="pay-form">
+          <div className="inline">
+            <input type="number" inputMode="numeric" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Montant reçu" aria-label="Montant reçu" />
+            <Button variant="primary" icon="wallet" busy={busy} onClick={pay}>Encaisser</Button>
+          </div>
+          <div className="chips tight">
+            {PAYMENTS.filter((p) => p.id !== 'credit').map((p) => (
+              <button key={p.id} className={'chip small' + (method === p.id ? ' on' : '')} onClick={() => setMethod(p.id)}>{p.label}</button>
+            ))}
+            <button className="chip small" onClick={() => setAmount(String(L.debt))}>Tout ({fmt(L.debt)})</button>
+          </div>
+          <ErrorText>{err}</ErrorText>
+        </div>
+      )}
+    </div>
+  );
 }
 
+// ---------------------------------------------------------------- Fiche cliente
 function ClientDetail({ client, onBack, openReceipt }) {
   const { sales, shop, actions } = useShop();
   const toast = useToast();
-  const st = statsFor(client, sales);
+  const st = customerStats(client, sales, (shop && shop.inactivity_days) || 30);
   const [notes, setNotes] = useState(client.notes || '');
   const [follow, setFollow] = useState(client.follow_up || '');
+  const [zone, setZone] = useState(client.zone || '');
+  const [address, setAddress] = useState(client.address || '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const history = sales.filter((s) => s.customer_id === client.id);
 
   async function save() {
     setBusy(true);
     setErr('');
     try {
-      await actions.updateCustomer(client.id, { notes: notes.trim(), follow_up: follow || null });
+      await actions.updateCustomer(client.id, { notes: notes.trim(), follow_up: follow || null, zone: zone.trim(), address: address.trim() });
       toast('Fiche enregistrée');
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+    setBusy(false);
+  }
+  async function saveVoice(v) {
+    setBusy(true);
+    try {
+      await actions.updateCustomer(client.id, { voice_note: v });
+      toast(v ? 'Note vocale enregistrée' : 'Note vocale supprimée');
     } catch (e) {
       setErr(errMsg(e));
     }
@@ -43,45 +117,171 @@ function ClientDetail({ client, onBack, openReceipt }) {
       <div className="detail-head">
         <div>
           <strong>{client.name}</strong>
-          <div className="muted">{client.phone ? prettyPhone(client.phone) : 'Pas de numéro WhatsApp'}</div>
+          <div className="muted">{client.phone ? prettyPhone(client.phone) : 'Pas de numéro WhatsApp'}{client.zone ? ' · ' + client.zone : ''}</div>
         </div>
-        <Pill tone={st.status.tone}>{st.status.label}</Pill>
+        <Pill tone={st.tier.tone}>{st.tier.label}</Pill>
       </div>
+      {st.inactive && (
+        <div className="note warn"><Icon name="bell" size={16} /> Aucun achat depuis {st.since} jours : pensez à la relancer.</div>
+      )}
       <div className="kpis three">
         <div className="kpi"><div className="v">{st.count}</div><div className="l">Achats</div></div>
         <div className="kpi"><div className="v">{fmt(st.total)}</div><div className="l">Total dépensé</div></div>
         <div className="kpi"><div className="v">{st.last ? fmtDate(st.last) : '-'}</div><div className="l">Dernier achat</div></div>
       </div>
+
+      <Ledger client={client} st={st} />
+
+      <h4 className="sub">Livraison</h4>
+      <div className="grid2">
+        <Field label="Zone / quartier"><input value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Ex. Médina" /></Field>
+        <Field label="Adresse précise"><input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Ex. Rue 11 x 22" /></Field>
+      </div>
+
+      <h4 className="sub">Suivi</h4>
       <Field label="Notes de suivi">
-        <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Goûts, format préféré, remarques..." />
+        <div className="with-mic top">
+          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Goûts, format préféré, remarques..." />
+          <DictateButton label="Dicter une note" onText={(t) => setNotes((n) => (n ? n + ' ' : '') + t)} />
+        </div>
       </Field>
       <Field label="Date de relance"><input type="date" value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>
       <ErrorText>{err}</ErrorText>
-      <div className="stack">
-        <Button variant="primary" block busy={busy} onClick={save}>Enregistrer la fiche</Button>
-        {client.phone && (
-          <WhatsAppComposer phone={client.phone} label="Envoyer la relance WhatsApp"
-            initial={fillMessage(shop, 'msg_client', { cliente: client.name })} />
-        )}
-      </div>
+      <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer la fiche</Button>
+
+      <h4 className="sub">Note vocale</h4>
+      <VoiceNote value={client.voice_note} onSave={saveVoice} busy={busy} />
+
+      {client.phone && (
+        <>
+          <h4 className="sub">Relancer sur WhatsApp</h4>
+          <WhatsAppComposer phone={client.phone} label="Envoyer la relance"
+            initial={fillMessage(shop, 'msg_client', { cliente: client.name, zone: client.zone || '' })} />
+        </>
+      )}
+
       <h4 className="sub">Historique des achats</h4>
-      {!history.length ? <Empty>Aucun achat.</Empty> : history.map((s) => (
-        <button className="row clickable" key={s.id} onClick={() => openReceipt(s)}>
-          <div className="grow">
-            <div>{receiptNo(s)} · {fmtDate(s.created_at)} {fmtTime(s.created_at)}</div>
-            <div className="muted small">{(s.sale_items || []).map((l) => l.qty + ' × ' + l.name).join(', ')}</div>
-          </div>
-          {s.status === 'cancelled' ? <Pill tone="danger">Annulée</Pill> : <span>{fmt(s.total)}</span>}
-        </button>
+      {!st.all.length ? <Empty>Aucun achat.</Empty> : st.all.map((s) => {
+        const rest = remainingOf(s);
+        const d = deliveryOf(s.delivery_status);
+        return (
+          <button className="row clickable" key={s.id} onClick={() => openReceipt(s)}>
+            <div className="grow">
+              <div>{receiptNo(s)} · {fmtDate(s.created_at)} {fmtTime(s.created_at)}</div>
+              <div className="muted small">{(s.sale_items || []).map((l) => l.qty + ' × ' + l.name).join(', ')}</div>
+              <div className="chips tight">
+                {s.payment_method === 'credit' && s.status === 'paid' && (
+                  <Pill tone={rest ? (s.due_date && s.due_date < todayIso() ? 'danger' : 'warn') : 'ok'}>
+                    {rest ? 'À crédit · reste ' + fmt(rest) : 'Crédit soldé'}
+                  </Pill>
+                )}
+                {d && s.status === 'paid' && <Pill tone={d.tone}>{d.short}</Pill>}
+              </div>
+            </div>
+            {s.status === 'cancelled' ? <Pill tone="danger">Annulée</Pill> : <span>{fmt(s.total)}</span>}
+          </button>
+        );
+      })}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Livraison groupée
+function GroupDelivery({ zone, list }) {
+  const { shop } = useShop();
+  const [tpl, setTpl] = useState('');
+  useEffect(() => {
+    setTpl(fillMessage(shop, 'msg_promo', { cliente: '{cliente}', zone }));
+  }, [shop, zone]);
+  const withPhone = list.filter(({ c }) => c.phone);
+  return (
+    <Card title={'Livraison groupée · ' + zone} right={<span className="muted">{plural(withPhone.length, 'cliente', 'clientes')}</span>}>
+      <p className="muted small">Proposez une promotion de livraison à toutes les clientes de la zone. Modifiez le message puis écrivez à chacune.</p>
+      <textarea rows={3} value={tpl} onChange={(e) => setTpl(e.target.value)} aria-label="Message de promotion" />
+      {!withPhone.length ? <Empty>Aucune cliente avec numéro dans cette zone.</Empty> : withPhone.map(({ c }) => (
+        <div className="row" key={c.id}>
+          <div className="grow"><div className="b">{c.name}</div><div className="muted small">{c.address || prettyPhone(c.phone)}</div></div>
+          <a className="btn small whatsapp" target="_blank" rel="noopener noreferrer"
+            href={'https://wa.me/' + c.phone + '?text=' + encodeURIComponent(tpl.replace(/\{cliente\}/g, c.name))}>
+            <Icon name="chat" size={16} /> Envoyer
+          </a>
+        </div>
       ))}
     </Card>
   );
 }
 
+// ---------------------------------------------------------------- Commandes
+function Orders({ openReceipt }) {
+  const { sales, actions } = useShop();
+  const toast = useToast();
+  const [status, setStatus] = useState('ouvertes');
+  const [zone, setZone] = useState('');
+  const orders = sales.filter((s) => s.delivery_status && s.status === 'paid');
+  const zones = [...new Set(orders.map((s) => s.delivery_zone).filter(Boolean))].sort();
+  const shown = orders
+    .filter((s) => (status === 'ouvertes' ? s.delivery_status !== 'livree' : status === 'toutes' ? true : s.delivery_status === status))
+    .filter((s) => !zone || s.delivery_zone === zone);
+  const count = (id) => orders.filter((s) => s.delivery_status === id).length;
+
+  async function advance(s) {
+    const d = deliveryOf(s.delivery_status);
+    if (!d || !d.next) return;
+    try {
+      await actions.setDelivery(s.id, d.next);
+      toast(deliveryOf(d.next).label);
+    } catch (e) {
+      toast(errMsg(e));
+    }
+  }
+
+  return (
+    <div className="stack-lg">
+      <Card title="Suivi des commandes">
+        <div className="kpis three">
+          {DELIVERY.map((d) => (
+            <button key={d.id} className={'kpi as-btn' + (status === d.id ? ' sel' : '')} onClick={() => setStatus(status === d.id ? 'ouvertes' : d.id)}>
+              <div className="v">{count(d.id)}</div><div className="l">{d.short}</div>
+            </button>
+          ))}
+        </div>
+        <div className="grid2" style={{ marginTop: 10 }}>
+          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Statut">
+            <option value="ouvertes">À livrer</option>
+            <option value="toutes">Toutes</option>
+            {DELIVERY.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+          </select>
+          <select value={zone} onChange={(e) => setZone(e.target.value)} aria-label="Zone">
+            <option value="">Toutes les zones</option>
+            {zones.map((z) => <option key={z} value={z}>{z}</option>)}
+          </select>
+        </div>
+      </Card>
+      <Card>
+        {!shown.length ? <Empty>Aucune commande. Cochez « À livrer » lors d'une vente pour la suivre ici.</Empty> : shown.map((s) => {
+          const d = deliveryOf(s.delivery_status);
+          return (
+            <div className="row wrap" key={s.id}>
+              <button className="grow row-link" onClick={() => openReceipt(s)}>
+                <div className="b">{s.customer_name} <span className="muted small">· {receiptNo(s)}</span></div>
+                <div className="muted small">{[s.delivery_zone, s.delivery_address].filter(Boolean).join(' · ') || 'Adresse non précisée'}</div>
+                <div className="muted small">{(s.sale_items || []).map((l) => l.qty + ' × ' + l.name).join(', ')} · {fmt(s.total)}</div>
+              </button>
+              <Pill tone={d.tone}>{d.short}</Pill>
+              {d.next && <div className="row-actions"><Button small variant="primary" icon="truck" onClick={() => advance(s)}>{d.nextLabel}</Button></div>}
+            </div>
+          );
+        })}
+      </Card>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Prospects
 function ProspectForm({ onDone }) {
   const { actions } = useShop();
   const toast = useToast();
-  const [f, setF] = useState({ name: '', phone: '', interest: '', notes: '', follow_up: '' });
+  const [f, setF] = useState({ name: '', phone: '', interest: '', zone: '', notes: '', follow_up: '' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -99,13 +299,26 @@ function ProspectForm({ onDone }) {
   }
   return (
     <div className="stack sub-form">
-      <Field label="Nom"><input value={f.name} onChange={set('name')} placeholder="Ex. Mariama Ba" /></Field>
-      <Field label="Numéro WhatsApp"><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="Ex. 77 123 45 67" /></Field>
-      <Field label="Produit ou besoin discuté"><input value={f.interest} onChange={set('interest')} placeholder="Ex. Bissap 1 L pour un événement" /></Field>
-      <Field label="Notes"><textarea rows={3} value={f.notes} onChange={set('notes')} placeholder="Ce qui l'a retenue, objections, quand revenir..." /></Field>
+      <Field label="Nom">
+        <div className="with-mic">
+          <input value={f.name} onChange={set('name')} placeholder="Ex. Mariama Ba" />
+          <DictateButton label="Dicter le nom" onText={(t) => setF((x) => ({ ...x, name: t.replace(/\.$/, '') }))} />
+        </div>
+      </Field>
+      <div className="grid2">
+        <Field label="Numéro WhatsApp"><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="Ex. 77 123 45 67" /></Field>
+        <Field label="Zone / quartier"><input value={f.zone} onChange={set('zone')} placeholder="Ex. Médina" /></Field>
+      </div>
+      <Field label="Produit ou besoin discuté"><input value={f.interest} onChange={set('interest')} placeholder="Ex. Parfum pour un mariage" /></Field>
+      <Field label="Notes">
+        <div className="with-mic top">
+          <textarea rows={3} value={f.notes} onChange={set('notes')} placeholder="Ce qui l'a retenue, objections, quand revenir..." />
+          <DictateButton label="Dicter une note" onText={(t) => setF((x) => ({ ...x, notes: (x.notes ? x.notes + ' ' : '') + t }))} />
+        </div>
+      </Field>
       <Field label="Date de relance"><input type="date" value={f.follow_up} onChange={set('follow_up')} /></Field>
       <ErrorText>{err}</ErrorText>
-      <Button variant="primary" block busy={busy} onClick={save}>Enregistrer le prospect</Button>
+      <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer le prospect</Button>
     </div>
   );
 }
@@ -115,14 +328,26 @@ function ProspectDetail({ p, onBack, goSell }) {
   const toast = useToast();
   const [notes, setNotes] = useState(p.notes || '');
   const [follow, setFollow] = useState(p.follow_up || '');
+  const [zone, setZone] = useState(p.zone || '');
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const al = prospectAlert(p, (shop && shop.inactivity_days) || 30);
   async function save() {
     try {
-      await actions.updateProspect(p.id, { notes: notes.trim(), follow_up: follow || null });
+      await actions.updateProspect(p.id, { notes: notes.trim(), follow_up: follow || null, zone: zone.trim() });
       toast('Prospect enregistré');
     } catch (e) {
       setErr(errMsg(e));
     }
+  }
+  async function saveVoice(v) {
+    setBusy(true);
+    try {
+      await actions.updateProspect(p.id, { voice_note: v });
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+    setBusy(false);
   }
   async function del() {
     if (!window.confirm('Supprimer ' + p.name + ' des prospects ?')) return;
@@ -140,104 +365,200 @@ function ProspectDetail({ p, onBack, goSell }) {
       <div className="detail-head">
         <div>
           <strong>{p.name}</strong>
-          <div className="muted">{p.phone ? prettyPhone(p.phone) : 'Pas de numéro WhatsApp'}</div>
+          <div className="muted">{p.phone ? prettyPhone(p.phone) : 'Pas de numéro WhatsApp'}{p.zone ? ' · ' + p.zone : ''}</div>
         </div>
       </div>
+      {al.silent && <div className="note warn"><Icon name="bell" size={16} /> Pas de nouvelles depuis {al.days} jours.</div>}
       <p className="muted">Intérêt : {p.interest || 'non précisé'}</p>
-      <Field label="Notes de suivi"><textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+      <Field label="Zone / quartier"><input value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Ex. Médina" /></Field>
+      <Field label="Notes de suivi">
+        <div className="with-mic top">
+          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <DictateButton label="Dicter une note" onText={(t) => setNotes((n) => (n ? n + ' ' : '') + t)} />
+        </div>
+      </Field>
       <Field label="Date de relance"><input type="date" value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>
       <ErrorText>{err}</ErrorText>
       <div className="stack">
-        <Button variant="primary" block onClick={save}>Enregistrer</Button>
+        <Button variant="primary" block icon="save" onClick={save}>Enregistrer</Button>
+        <h4 className="sub">Note vocale</h4>
+        <VoiceNote value={p.voice_note} onSave={saveVoice} busy={busy} />
         {p.phone && (
-          <WhatsAppComposer phone={p.phone} label="Envoyer la relance WhatsApp"
-            initial={fillMessage(shop, 'msg_prospect', { cliente: p.name, interet: p.interest || 'nos produits' })} />
+          <WhatsAppComposer phone={p.phone} label="Envoyer la relance"
+            initial={fillMessage(shop, 'msg_prospect', { cliente: p.name, interet: p.interest || 'nos produits', zone: p.zone || '' })} />
         )}
         <Button block icon="sale" onClick={() => goSell({ name: p.name, phone: p.phone || '' })}>Conclure une vente</Button>
-        <Button block variant="danger-ghost" icon="trash" onClick={del}>Supprimer le prospect</Button>
+        <button type="button" className="link-btn danger" onClick={del}><Icon name="trash" size={15} /> Supprimer le prospect</button>
       </div>
     </Card>
   );
 }
 
+// ---------------------------------------------------------------- Écran Clients
+export function useClientAlerts() {
+  const { customers, prospects, sales, shop } = useShop();
+  return useMemo(() => {
+    const days = (shop && shop.inactivity_days) || 30;
+    const stats = customers.map((c) => ({ c, st: customerStats(c, sales, days) }));
+    return {
+      days,
+      stats,
+      inactive: stats.filter(({ st }) => st.inactive).length,
+      late: stats.filter(({ st }) => st.ledger.status === 'late').length,
+      prospects: prospects.filter((p) => prospectAlert(p, days).alert).length,
+      toDeliver: sales.filter((s) => s.status === 'paid' && s.delivery_status && s.delivery_status !== 'livree').length,
+    };
+  }, [customers, prospects, sales, shop]);
+}
+
 export function Clients({ openReceipt, goSell }) {
-  const { customers, prospects, sales } = useShop();
+  const { customers, prospects, shop } = useShop();
+  const alerts = useClientAlerts();
   const [view, setView] = useState('clients');
   const [q, setQ] = useState('');
+  const [filter, setFilter] = useState('toutes');
+  const [zone, setZone] = useState('');
   const [selected, setSelected] = useState(null);
   const [selProspect, setSelProspect] = useState(null);
   const [adding, setAdding] = useState(false);
+  const zones = useMemo(() => zonesOf(customers), [customers]);
 
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return customers
-      .filter((c) => !t || c.name.toLowerCase().includes(t) || (c.phone || '').includes(t.replace(/\D/g, '') || '§'))
-      .map((c) => ({ c, st: statsFor(c, sales) }))
+    const digits = t.replace(/\D/g, '');
+    return alerts.stats
+      .filter(({ c }) => !t || c.name.toLowerCase().includes(t) || (digits && (c.phone || '').includes(digits)))
+      .filter(({ c }) => !zone || (c.zone || '').toLowerCase() === zone.toLowerCase())
+      .filter(({ st }) =>
+        filter === 'toutes' ? true
+          : filter === 'inactives' ? st.inactive
+          : filter === 'dettes' ? st.ledger.debt > 0
+          : filter === 'retard' ? st.ledger.status === 'late'
+          : st.tier.id === filter)
       .sort((a, b) => b.st.last - a.st.last);
-  }, [customers, sales, q]);
+  }, [alerts.stats, q, zone, filter]);
 
+  const days = alerts.days;
   const sortedProspects = [...prospects].sort((a, b) => {
-    if (!a.follow_up) return 1;
-    if (!b.follow_up) return -1;
-    return a.follow_up < b.follow_up ? -1 : 1;
+    const A = prospectAlert(a, days).alert;
+    const B = prospectAlert(b, days).alert;
+    if (A !== B) return A ? -1 : 1;
+    return (a.follow_up || '9999') < (b.follow_up || '9999') ? -1 : 1;
   });
 
   const client = selected && customers.find((c) => c.id === selected);
   const prospect = selProspect && prospects.find((p) => p.id === selProspect);
+  const open = (id) => { setSelected(id); window.scrollTo(0, 0); };
 
   return (
     <div className="stack-lg">
       <Segmented
         value={view}
-        options={[{ id: 'clients', label: 'Clientes' }, { id: 'prospects', label: 'Prospects' }]}
+        options={[
+          { id: 'clients', label: 'Clientes' },
+          { id: 'orders', label: 'Commandes' + (alerts.toDeliver ? ' (' + alerts.toDeliver + ')' : '') },
+          { id: 'prospects', label: 'Prospects' },
+        ]}
         onChange={(v) => { setView(v); setSelected(null); setSelProspect(null); }}
       />
 
       {view === 'clients' && client && <ClientDetail client={client} onBack={() => setSelected(null)} openReceipt={openReceipt} />}
       {view === 'clients' && !client && (
-        <Card title="Clientes" right={<span className="muted">{plural(customers.length, 'cliente', 'clientes')}</span>}>
-          <div className="search">
-            <Icon name="search" size={18} />
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom ou numéro" aria-label="Rechercher une cliente" />
-          </div>
-          {!customers.length ? (
-            <Empty>Aucune cliente pour l'instant. Validez une vente pour créer une fiche.</Empty>
-          ) : !rows.length ? (
-            <Empty>Aucune cliente ne correspond à la recherche.</Empty>
-          ) : (
-            rows.map(({ c, st }) => (
-              <button className="row clickable" key={c.id} onClick={() => { setSelected(c.id); window.scrollTo(0, 0); }}>
-                <div className="avatar">{c.name.charAt(0).toUpperCase()}</div>
-                <div className="grow">
-                  <div className="b">{c.name}</div>
-                  <div className="muted small">{c.phone ? prettyPhone(c.phone) : 'Pas de numéro'} · {plural(st.count, 'achat', 'achats')}</div>
-                </div>
-                <Pill tone={st.status.tone}>{st.status.label}</Pill>
-              </button>
-            ))
+        <>
+          {(alerts.inactive > 0 || alerts.late > 0 || alerts.prospects > 0) && (
+            <Card className="alerts">
+              <div className="alerts-title"><Icon name="bell" size={18} /> À faire aujourd'hui</div>
+              {alerts.late > 0 && (
+                <button className="alert-line bad" onClick={() => setFilter('retard')}>
+                  {plural(alerts.late, 'cliente a', 'clientes ont')} une dette en retard
+                </button>
+              )}
+              {alerts.inactive > 0 && (
+                <button className="alert-line warn" onClick={() => setFilter('inactives')}>
+                  {plural(alerts.inactive, 'cliente', 'clientes')} sans achat depuis {days} jours ou plus
+                </button>
+              )}
+              {alerts.prospects > 0 && (
+                <button className="alert-line warn" onClick={() => setView('prospects')}>
+                  {plural(alerts.prospects, 'prospect', 'prospects')} à relancer ou sans nouvelles
+                </button>
+              )}
+            </Card>
           )}
-        </Card>
+
+          <Card title="Clientes" right={<span className="muted">{plural(customers.length, 'cliente', 'clientes')}</span>}>
+            <div className="search">
+              <Icon name="search" size={18} />
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom ou numéro" aria-label="Rechercher une cliente" />
+            </div>
+            <div className="grid2 filters">
+              <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filtrer">
+                <option value="toutes">Toutes</option>
+                <option value="fidele">Fidèles</option>
+                <option value="reguliere">Régulières</option>
+                <option value="nouvelle">Nouvelles</option>
+                <option value="dettes">Avec une dette</option>
+                <option value="retard">Dette en retard</option>
+                <option value="inactives">Inactives ({days} j)</option>
+              </select>
+              <select value={zone} onChange={(e) => setZone(e.target.value)} aria-label="Zone">
+                <option value="">Toutes les zones</option>
+                {zones.map((z) => <option key={z} value={z}>{z}</option>)}
+              </select>
+            </div>
+            <div className="legend">
+              <span><i className="dot-ok" /> À jour</span><span><i className="dot-warn" /> En cours</span><span><i className="dot-bad" /> En retard</span>
+            </div>
+            {!customers.length ? (
+              <Empty>Aucune cliente pour l'instant. Validez une vente pour créer une fiche.</Empty>
+            ) : !rows.length ? (
+              <Empty>Aucune cliente ne correspond.</Empty>
+            ) : (
+              rows.map(({ c, st }) => (
+                <button className="row clickable" key={c.id} onClick={() => open(c.id)}>
+                  <div className={'avatar ' + (DOT[st.ledger.status] || '')}>{c.name.charAt(0).toUpperCase()}</div>
+                  <div className="grow">
+                    <div className="b">{c.name}</div>
+                    <div className="muted small">
+                      {[c.phone ? prettyPhone(c.phone) : 'Pas de numéro', c.zone].filter(Boolean).join(' · ')} · {plural(st.count, 'achat', 'achats')}
+                    </div>
+                    {(st.ledger.debt > 0 || st.inactive) && (
+                      <div className="small">
+                        {st.ledger.debt > 0 && <span className={st.ledger.status === 'late' ? 'bad b' : 'warn b'}>Doit {fmt(st.ledger.debt)} </span>}
+                        {st.inactive && <span className="muted">· inactive depuis {st.since} j</span>}
+                      </div>
+                    )}
+                  </div>
+                  <Pill tone={st.tier.tone}>{st.tier.label}</Pill>
+                </button>
+              ))
+            )}
+          </Card>
+          {zone && <GroupDelivery zone={zone} list={rows} />}
+        </>
       )}
+
+      {view === 'orders' && <Orders openReceipt={openReceipt} />}
 
       {view === 'prospects' && prospect && <ProspectDetail p={prospect} onBack={() => setSelProspect(null)} goSell={goSell} />}
       {view === 'prospects' && !prospect && (
         <Card title="Prospects" right={<span className="muted">{plural(prospects.length, 'prospect', 'prospects')}</span>}>
-          <Button block icon={adding ? 'x' : 'plus'} onClick={() => setAdding(!adding)}>{adding ? 'Fermer' : 'Ajouter un prospect'}</Button>
+          <Button block icon={adding ? 'x' : 'userplus'} onClick={() => setAdding(!adding)}>{adding ? 'Fermer' : 'Ajouter un prospect'}</Button>
           {adding && <ProspectForm onDone={() => setAdding(false)} />}
           {!prospects.length ? (
             <Empty>Aucun prospect pour l'instant. Ajoutez les personnes avec qui vous avez échangé sans conclure de vente.</Empty>
           ) : (
             sortedProspects.map((p) => {
-              const due = p.follow_up && p.follow_up <= todayIso();
+              const al = prospectAlert(p, days);
               return (
                 <button className="row clickable" key={p.id} onClick={() => { setSelProspect(p.id); window.scrollTo(0, 0); }}>
                   <div className="grow">
                     <div className="b">{p.name}</div>
                     <div className="muted small">
-                      {p.interest || 'Produit non précisé'} · {p.follow_up ? 'Relance le ' + fmtIso(p.follow_up) : 'Pas de relance prévue'}
+                      {[p.interest || 'Produit non précisé', p.zone].filter(Boolean).join(' · ')} · {p.follow_up ? 'Relance le ' + fmtIso(p.follow_up) : 'Pas de relance prévue'}
                     </div>
                   </div>
-                  {due && <Pill tone="warn">À relancer</Pill>}
+                  {al.due ? <Pill tone="warn">À relancer</Pill> : al.silent ? <Pill tone="danger">Sans nouvelles</Pill> : null}
                 </button>
               );
             })

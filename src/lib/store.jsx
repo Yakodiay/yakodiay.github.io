@@ -5,12 +5,22 @@ import { isNetworkError, normPhone, uuid } from './format.js';
 const ShopCtx = createContext(null);
 export const useShop = () => useContext(ShopCtx);
 
-const EMPTY = { shop: null, products: [], customers: [], prospects: [], staff: [], sales: [], moves: [] };
+const EMPTY = { shop: null, products: [], customers: [], prospects: [], staff: [], sales: [], moves: [], payments: [] };
 
 async function q(promise) {
   const { data, error } = await promise;
   if (error) throw error;
   return data;
+}
+
+function saleExtras(x = {}) {
+  return {
+    p_due_date: x.dueDate || null,
+    p_deposit: x.deposit || 0,
+    p_delivery: !!x.delivery,
+    p_delivery_zone: x.zone || '',
+    p_delivery_address: x.address || '',
+  };
 }
 
 async function fetchAllSales() {
@@ -38,6 +48,7 @@ export function ShopProvider({ user, children }) {
     }
   });
   const [loaded, setLoaded] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [sync, setSync] = useState('syncing'); // ok | syncing | offline | error
   const [pending, setPending] = useState(() => {
     try {
@@ -75,15 +86,16 @@ export function ShopProvider({ user, children }) {
               .single(),
           );
         }
-        const [products, customers, prospects, staff, sales, moves] = await Promise.all([
+        const [products, customers, prospects, staff, sales, moves, payments] = await Promise.all([
           q(sb.from('products').select('*').eq('archived', false).order('name')),
           q(sb.from('customers').select('*').order('created_at')),
           q(sb.from('prospects').select('*').order('created_at')),
           q(sb.from('staff').select('id, name, failed_attempts, active, created_at').order('created_at')),
           fetchAllSales(),
           q(sb.from('stock_moves').select('*').order('id', { ascending: false }).limit(30)),
+          q(sb.from('payments').select('*').order('created_at', { ascending: false }).limit(2000)).catch(() => []),
         ]);
-        const next = { shop, products, customers, prospects, staff, sales, moves };
+        const next = { shop, products, customers, prospects, staff, sales, moves, payments };
         setData(next);
         try {
           localStorage.setItem(cacheKey, JSON.stringify(next));
@@ -117,6 +129,7 @@ export function ShopProvider({ user, children }) {
             p_payment: p.payment_method,
             p_staff_id: p.staff_id || null,
             p_client_ref: p.client_ref,
+            ...saleExtras(p.extras),
           }),
         );
         changed = true;
@@ -129,6 +142,11 @@ export function ShopProvider({ user, children }) {
     savePending(keep);
     if (changed) reload();
   }, [reload, savePending]);
+
+  useEffect(() => {
+    // Espace Admin : seulement si la base confirme que ce compte est administrateur
+    sb.rpc('is_admin').then(({ data }) => setIsAdmin(data === true), () => setIsAdmin(false));
+  }, [user.id]);
 
   useEffect(() => {
     reload().then(flushPending);
@@ -153,6 +171,7 @@ export function ShopProvider({ user, children }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, bump)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, bump)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'prospects' }, bump)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, bump)
       .subscribe();
     // Filet de sécurité : rafraîchit toutes les 60 s si l'app est ouverte
     const poll = setInterval(() => {
@@ -182,7 +201,7 @@ export function ShopProvider({ user, children }) {
   const actions = useMemo(
     () => ({
       reload,
-      async createSale({ items, customerName, customerPhone, payment, staff }) {
+      async createSale({ items, customerName, customerPhone, payment, staff, extras = {} }) {
         const client_ref = uuid();
         const args = {
           p_items: items.map((i) => ({ product_id: i.product_id, qty: i.qty })),
@@ -191,6 +210,7 @@ export function ShopProvider({ user, children }) {
           p_payment: payment,
           p_staff_id: staff ? staff.id : null,
           p_client_ref: client_ref,
+          ...saleExtras(extras),
         };
         try {
           const sale = await q(sb.rpc('create_sale', args));
@@ -213,6 +233,11 @@ export function ShopProvider({ user, children }) {
             payment_method: payment,
             status: 'paid',
             total,
+            amount_paid: payment === 'credit' ? extras.deposit || 0 : total,
+            due_date: payment === 'credit' ? extras.dueDate || null : null,
+            delivery_status: extras.delivery ? 'validee' : null,
+            delivery_zone: extras.delivery ? extras.zone || '' : '',
+            extras,
             items,
             sale_items: items.map((i) => ({ ...i, line_total: i.unit_price * i.qty })),
           };
@@ -226,6 +251,9 @@ export function ShopProvider({ user, children }) {
       },
       retryPending: () => flushPending(),
       cancelSale: (id) => after(() => q(sb.rpc('cancel_sale', { p_sale_id: id }))),
+      recordPayment: (customerId, amount, method) =>
+        after(() => q(sb.rpc('record_payment', { p_customer_id: customerId, p_amount: amount, p_method: method }))),
+      setDelivery: (saleId, status) => after(() => q(sb.rpc('set_delivery_status', { p_sale_id: saleId, p_status: status }))),
       addProduct: (p) =>
         after(() =>
           q(
@@ -258,12 +286,14 @@ export function ShopProvider({ user, children }) {
               name: p.name,
               phone: normPhone(p.phone) || null,
               interest: p.interest || '',
+              zone: p.zone || '',
               notes: p.notes || '',
               follow_up: p.follow_up || null,
             }),
           ),
         ),
-      updateProspect: (id, f) => after(() => q(sb.from('prospects').update(f).eq('id', id))),
+      updateProspect: (id, f) =>
+        after(() => q(sb.from('prospects').update({ ...f, updated_at: new Date().toISOString() }).eq('id', id))),
       deleteProspect: (id) => after(() => q(sb.from('prospects').delete().eq('id', id))),
       addStaff: (name, pin) => after(() => q(sb.rpc('add_staff', { p_name: name, p_pin: pin }))),
       async resetStaffPin(id) {
@@ -285,8 +315,8 @@ export function ShopProvider({ user, children }) {
   );
 
   const value = useMemo(
-    () => ({ ...data, user, loaded, sync, pending, actions }),
-    [data, user, loaded, sync, pending, actions],
+    () => ({ ...data, user, loaded, sync, pending, actions, isAdmin }),
+    [data, user, loaded, sync, pending, actions, isAdmin],
   );
   return <ShopCtx.Provider value={value}>{children}</ShopCtx.Provider>;
 }
