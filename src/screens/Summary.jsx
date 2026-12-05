@@ -145,9 +145,11 @@ export function Summary({ openReceipt }) {
   const top = useMemo(() => {
     const m = {};
     paid.forEach((s) => (s.sale_items || []).forEach((l) => {
+      const lq = l.qty - (l.cancelled_qty || 0);
+      if (lq <= 0) return;
       m[l.name] = m[l.name] || { q: 0, t: 0 };
-      m[l.name].q += l.qty;
-      m[l.name].t += l.line_total;
+      m[l.name].q += lq;
+      m[l.name].t += lq * l.unit_price;
     }));
     return Object.entries(m).sort((a, b) => b[1].t - a[1].t).slice(0, 5);
   }, [paid]);
@@ -235,7 +237,7 @@ export function Summary({ openReceipt }) {
                   <div className="grow">
                     <div className="b">{s.customer_name}</div>
                     <div className="muted small">
-                      <b>{fmtTime(s.created_at)}</b> · {receiptNo(s)} · {(s.sale_items || []).reduce((a, l) => a + l.qty, 0)} art.
+                      <b>{fmtTime(s.created_at)}</b> · {receiptNo(s)} · {(s.sale_items || []).reduce((a, l) => a + l.qty - (s.status === 'cancelled' ? 0 : l.cancelled_qty || 0), 0)} art.
                     </div>
                   </div>
                   <div className="end">

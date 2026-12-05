@@ -42,7 +42,7 @@ export async function saveContacts(list, shopName) {
 }
 
 /** Le téléphone permet-il de choisir directement dans ses contacts ? (Chrome Android) */
-export const canPickContacts = () => typeof navigator !== 'undefined' && 'contacts' in navigator && 'ContactsManager' in window;
+export const canPickContacts = () => typeof navigator !== 'undefined' && !!navigator.contacts && typeof navigator.contacts.select === 'function';
 
 /** Ouvre le carnet d'adresses du téléphone et renvoie [{ name, phone }]. */
 export async function pickContacts(multiple = false) {

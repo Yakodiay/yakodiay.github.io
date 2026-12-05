@@ -150,3 +150,19 @@ export function fillMessage(shop, key, vars) {
   const all = { boutique: (shop && shop.company) || 'notre boutique', ...vars };
   return messageTemplate(shop, key).replace(/\{(\w+)\}/g, (m, k) => (all[k] != null ? String(all[k]) : m));
 }
+
+/** « awa diop » → « Awa Diop » (première lettre de chaque mot en majuscule). */
+export function capName(s) {
+  return String(s || '').trim().replace(/\s+/g, ' ')
+    .replace(/(^|[\s\-'’])(\p{L})/gu, (m, sep, l) => sep + l.toLocaleUpperCase('fr'));
+}
+/** « médina, rue 11 » → « Médina, rue 11 » (première lettre en majuscule). */
+export function capFirst(s) {
+  const t = String(s || '').trim().replace(/\s+/g, ' ');
+  return t ? t.charAt(0).toLocaleUpperCase('fr') + t.slice(1) : t;
+}
+
+/** Quantité encore vendue d'une ligne (après annulations partielles). */
+export const liveQty = (l) => l.qty - (l.cancelled_qty || 0);
+/** Lignes encore actives d'une vente. */
+export const liveItems = (s) => (s.sale_items || []).filter((l) => s.status === 'cancelled' || liveQty(l) > 0);

@@ -33,6 +33,7 @@ export function Products() {
     setErr('');
     window.scrollTo(0, 0);
   }
+  const [photoMenu, setPhotoMenu] = useState(false);
   async function onPhoto(e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
@@ -129,10 +130,23 @@ export function Products() {
             </label>
           </div>
           <div className="split-actions">
-            <label className="photo-pick" aria-label="Photo du produit : prendre ou choisir">
-              {f.photo ? <img src={f.photo} alt="" /> : <><Icon name="camera" size={22} /><span>Photo</span></>}
-              <input type="file" accept="image/*" hidden onChange={onPhoto} />
-            </label>
+            <div className="photo-wrap">
+              <button type="button" className="photo-pick" onClick={() => setPhotoMenu(!photoMenu)} aria-expanded={photoMenu} aria-label="Photo du produit : prendre ou choisir">
+                {f.photo ? <img src={f.photo} alt="" /> : <><Icon name="camera" size={22} /><span>Photo</span></>}
+              </button>
+              {photoMenu && (
+                <div className="photo-menu" role="menu">
+                  <label className="photo-opt" role="menuitem">
+                    <Icon name="camera" size={18} /> Prendre une photo
+                    <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { setPhotoMenu(false); onPhoto(e); }} />
+                  </label>
+                  <label className="photo-opt" role="menuitem">
+                    <Icon name="image" size={18} /> Choisir dans la galerie
+                    <input type="file" accept="image/*" hidden onChange={(e) => { setPhotoMenu(false); onPhoto(e); }} />
+                  </label>
+                </div>
+              )}
+            </div>
             {f.photo && (
               <button type="button" className="icon-btn danger tiny" onClick={() => setF({ ...f, photo: '' })} aria-label="Retirer la photo"><Icon name="trash" size={16} /></button>
             )}

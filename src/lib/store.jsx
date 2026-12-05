@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { sb } from './supabase.js';
-import { isNetworkError, normPhone, uuid } from './format.js';
+import { capFirst, capName, isNetworkError, normPhone, uuid } from './format.js';
 
 const ShopCtx = createContext(null);
 export const useShop = () => useContext(ShopCtx);
@@ -203,7 +203,9 @@ export function ShopProvider({ user, children }) {
   const actions = useMemo(
     () => ({
       reload,
-      async createSale({ items, customerName, customerPhone, payment, staff, extras = {} }) {
+      async createSale({ items, customerName: rawName, customerPhone, payment, staff, extras: rawExtras = {} }) {
+        const customerName = capName(rawName);
+        const extras = { ...rawExtras, zone: capFirst(rawExtras.zone), address: capFirst(rawExtras.address) };
         const client_ref = uuid();
         const args = {
           p_items: items.map((i) => ({ product_id: i.product_id, qty: i.qty })),
@@ -253,6 +255,7 @@ export function ShopProvider({ user, children }) {
       },
       retryPending: () => flushPending(),
       cancelSale: (id) => after(() => q(sb.rpc('cancel_sale', { p_sale_id: id }))),
+      cancelSaleItems: (id, items) => after(() => q(sb.rpc('cancel_sale_items', { p_sale_id: id, p_items: items }))),
       recordPayment: (customerId, amount, method) =>
         after(() => q(sb.rpc('record_payment', { p_customer_id: customerId, p_amount: amount, p_method: method }))),
       setDelivery: (saleId, status) => after(() => q(sb.rpc('set_delivery_status', { p_sale_id: saleId, p_status: status }))),
@@ -280,7 +283,13 @@ export function ShopProvider({ user, children }) {
       },
       deleteProduct: (id) => after(() => q(sb.from('products').update({ archived: true }).eq('id', id))),
       restock: (id, qty) => after(() => q(sb.rpc('restock', { p_product_id: id, p_qty: qty }))),
-      updateCustomer: (id, f) => after(() => q(sb.from('customers').update(f).eq('id', id))),
+      updateCustomer: (id, f) => {
+        const g = { ...f };
+        if ('name' in g) g.name = capName(g.name);
+        if ('zone' in g) g.zone = capFirst(g.zone);
+        if ('address' in g) g.address = capFirst(g.address);
+        return after(() => q(sb.from('customers').update(g).eq('id', id)));
+      },
       addCustomers: (list) => {
         const have = new Set(stateRef.current.customers.map((c) => c.phone).filter(Boolean));
         const rows = [];
@@ -288,7 +297,7 @@ export function ShopProvider({ user, children }) {
           const phone = normPhone(c.phone);
           if (!c.name || (phone && have.has(phone))) return;
           if (phone) have.add(phone);
-          rows.push({ name: c.name.trim().slice(0, 120), phone: phone || null, address: (c.address || '').slice(0, 200) });
+          rows.push({ name: capName(c.name).slice(0, 120), phone: phone || null, address: capFirst(c.address).slice(0, 200) });
         });
         if (!rows.length) return Promise.resolve(0);
         return after(() => q(sb.from('customers').insert(rows))).then(() => rows.length);
@@ -297,10 +306,10 @@ export function ShopProvider({ user, children }) {
         after(() =>
           q(
             sb.from('prospects').insert({
-              name: p.name,
+              name: capName(p.name),
               phone: normPhone(p.phone) || null,
               interest: p.interest || '',
-              zone: p.zone || '',
+              zone: capFirst(p.zone),
               notes: p.notes || '',
               follow_up: p.follow_up || null,
             }),

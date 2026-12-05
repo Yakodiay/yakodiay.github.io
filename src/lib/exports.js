@@ -28,7 +28,7 @@ export function exportSales(sales, months = 6) {
       s.staff_name || '',
       paymentLabel(s.payment_method),
       s.status === 'cancelled' ? 'Annulée' : 'Payée',
-      (s.sale_items || []).map((i) => i.qty + ' x ' + i.name).join(', '),
+      (s.sale_items || []).filter((i) => i.qty - (i.cancelled_qty || 0) > 0).map((i) => (i.qty - (i.cancelled_qty || 0)) + ' x ' + i.name).join(', '),
       s.total,
       s.status === 'paid' ? Math.max(0, s.total - (s.amount_paid ?? s.total)) : 0,
     ]),

@@ -4,8 +4,8 @@ import { sb } from '../lib/supabase.js';
 import { DEFAULT_MESSAGES, errMsg, fmt, fmtIso, fmtTime, messageTemplate, waLink } from '../lib/format.js';
 import { exportProducts, exportSales } from '../lib/exports.js';
 import { saveContacts } from '../lib/contacts.js';
-import { FREE_PRODUCTS, FREE_STAFF, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPro } from '../lib/plans.js';
-import { Button, ErrorText, Field, Icon, Sheet, useToast } from '../components/ui.jsx';
+import { FREE_PRODUCTS, FREE_STAFF, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPro, promoPrice } from '../lib/plans.js';
+import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
 import { Sell } from './Sell.jsx';
@@ -99,11 +99,83 @@ function VitrineSettings() {
   );
 }
 
+function AccountSettings() {
+  const toast = useToast();
+  const [email, setEmail] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [cur, setCur] = useState('');
+  const [pwd, setPwd] = useState('');
+  const [open, setOpen] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    sb.auth.getUser().then(({ data }) => setEmail((data && data.user && data.user.email) || '')).catch(() => {});
+  }, []);
+
+  async function changeEmail() {
+    const e = newEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return setErr('Saisissez une adresse email valide.');
+    setBusy(true);
+    setErr('');
+    const { error } = await sb.auth.updateUser({ email: e }, { emailRedirectTo: window.location.origin + window.location.pathname });
+    setBusy(false);
+    if (error) return setErr(errMsg(error));
+    setNewEmail('');
+    setOpen('');
+    toast('Email de confirmation envoyé : ouvrez-le pour valider la nouvelle adresse');
+  }
+  async function changePassword() {
+    if (!cur) return setErr('Saisissez votre mot de passe actuel.');
+    if (pwd.length < 8 || !/[a-zA-Z]/.test(pwd) || !/\d/.test(pwd)) return setErr('Au moins 8 caractères, avec des lettres et des chiffres.');
+    setBusy(true);
+    setErr('');
+    const check = await sb.auth.signInWithPassword({ email, password: cur });
+    if (check.error) {
+      setBusy(false);
+      return setErr('Mot de passe actuel incorrect.');
+    }
+    const { error } = await sb.auth.updateUser({ password: pwd });
+    setBusy(false);
+    if (error) return setErr(errMsg(error));
+    setCur('');
+    setPwd('');
+    setOpen('');
+    toast('Mot de passe modifié');
+  }
+  return (
+    <div className="account">
+      <div className="account-email"><Icon name="mail" size={16} /> <span data-notr>{email}</span></div>
+      <div className="grid2">
+        <Button small icon="mail" onClick={() => { setOpen(open === 'email' ? '' : 'email'); setErr(''); }}>Email</Button>
+        <Button small icon="key" onClick={() => { setOpen(open === 'pwd' ? '' : 'pwd'); setErr(''); }}>Mot de passe</Button>
+      </div>
+      {open === 'email' && (
+        <div className="sub-form stack">
+          <Field label="Nouvelle adresse email"><input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="nouvelle@adresse.com" autoComplete="email" /></Field>
+          <p className="muted small">Un lien de confirmation sera envoyé. Le changement ne s'applique qu'après avoir cliqué sur ce lien.</p>
+          <Button variant="primary" block icon="save" busy={busy} onClick={changeEmail}>Enregistrer le nouvel email</Button>
+        </div>
+      )}
+      {open === 'pwd' && (
+        <div className="sub-form stack">
+          <Field label="Mot de passe actuel"><PasswordInput value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" /></Field>
+          <Field label="Nouveau mot de passe"><PasswordInput value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="new-password" placeholder="8 caractères, lettres et chiffres" /></Field>
+          <Button variant="primary" block icon="save" busy={busy} onClick={changePassword}>Enregistrer le mot de passe</Button>
+        </div>
+      )}
+      <ErrorText>{err}</ErrorText>
+    </div>
+  );
+}
+
 function PlanCard() {
   const { shop, products } = useShop();
   const pro = isPro(shop);
-  const msg = 'Bonjour, je souhaite passer au forfait Pro Yakodiay (' + fmt(PRO_PRICE) + ' par mois). Boutique : '
-    + ((shop && shop.company) || '') + '.';
+  const [code, setCode] = useState('');
+  const promo = promoPrice(code);
+  const price = promo || PRO_PRICE;
+  const msg = 'Bonjour, je souhaite passer au forfait Pro Yakodiay (' + fmt(price) + ' par mois'
+    + (promo ? ', code promo ' + code.trim().toUpperCase() : '') + '). Boutique : ' + ((shop && shop.company) || '') + '.';
   return (
     <div className={'plan-card' + (pro ? ' pro' : '')}>
       <div className="plan-head">
@@ -120,7 +192,14 @@ function PlanCard() {
             <li><Icon name="check" size={16} /> Exports Excel des ventes et du stock</li>
             <li><Icon name="check" size={16} /> Vitrine sans la mention Yakodiay</li>
           </ul>
-          <div className="plan-price"><strong>{fmt(PRO_PRICE)}</strong><span>par mois</span></div>
+          <div className="plan-price">
+            {promo && <s>{fmt(PRO_PRICE)}</s>}
+            <strong>{fmt(price)}</strong><span>par mois</span>
+          </div>
+          <div className="promo-row">
+            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code promo" aria-label="Code promo" autoCapitalize="characters" />
+            {code.trim() && (promo ? <span className="ok b">Code appliqué ✓</span> : <span className="muted small">Code inconnu</span>)}
+          </div>
           {PRO_WHATSAPP ? (
             <a className="btn primary block" href={waLink(PRO_WHATSAPP, msg)} target="_blank" rel="noopener noreferrer"><Icon name="star" size={18} /> Passer au Pro</a>
           ) : (
@@ -215,6 +294,7 @@ function Settings({ onClose }) {
       </div>
 
       <h4 className="sub">Compte</h4>
+      <AccountSettings />
       <Button block icon="logout" onClick={() => sb.auth.signOut()}>Se déconnecter</Button>
       <div className="legal-links">
         <a href="./confidentialite.html" target="_blank" rel="noopener">Confidentialité</a>

@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import {
-  DELIVERY, PAYMENTS, deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, plural, prettyPhone, receiptNo, todayIso,
+  DELIVERY, PAYMENTS, deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, liveItems, liveQty, plural, prettyPhone, receiptNo, todayIso,
 } from '../lib/format.js';
 import { customerStats, prospectAlert, remainingOf, zonesOf } from '../lib/clients.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Pill, Segmented, WhatsAppComposer, useToast } from '../components/ui.jsx';
 import { canPickContacts, parseVcf, pickContacts, saveContacts } from '../lib/contacts.js';
 import { DictateButton, DictateChain, VoiceNote } from '../components/Voice.jsx';
+import { CancelItems } from '../components/CancelItems.jsx';
 
 const DOT = { ok: 'dot-ok', pending: 'dot-warn', late: 'dot-bad', none: '' };
 
@@ -68,6 +69,36 @@ function Ledger({ client, st }) {
           <button type="button" className="link-btn" onClick={() => setAmount(String(L.debt))}>Tout payer ({fmt(L.debt)})</button>
           <PayPicker small value={method} onChange={setMethod} options={PAYMENTS.filter((p) => p.id !== 'credit')} />
           <ErrorText>{err}</ErrorText>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Annulation vente
+function CancelSection({ sales }) {
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState(null);
+  if (!sales.length) return null;
+  const sale = sales.find((s) => s.id === sel);
+  return (
+    <div className="cancel-section">
+      <button type="button" className="card-head as-toggle sub-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <h4 className="sub"><Icon name="x" size={16} /> Annulation vente</h4>
+        <span className="chev-btn" style={{ transform: open ? 'none' : 'rotate(-90deg)' }}><Icon name="chevron" size={18} /></span>
+      </button>
+      {open && (
+        <div className="stack">
+          {sales.map((s) => (
+            <label className={'check sale-pick' + (sel === s.id ? ' on' : '')} key={s.id}>
+              <input type="radio" name="cancel-sale" checked={sel === s.id} onChange={() => setSel(s.id)} />
+              <span>
+                <b>{receiptNo(s)}</b> · {fmtDate(s.created_at)} · {fmt(s.total)}
+                <span className="muted small"> — {liveItems(s).map((l) => liveQty(l) + ' × ' + l.name).join(', ')}</span>
+              </span>
+            </label>
+          ))}
+          {sale && <CancelItems key={sale.id} sale={sale} onDone={() => setSel(null)} />}
         </div>
       )}
     </div>
@@ -162,6 +193,8 @@ function ClientDetail({ client, onBack, openReceipt }) {
         </>
       )}
 
+      <CancelSection sales={st.all.filter((s) => s.status === 'paid')} />
+
       <h4 className="sub">Historique des achats</h4>
       {!st.all.length ? <Empty>Aucun achat.</Empty> : st.all.map((s) => {
         const rest = remainingOf(s);
@@ -170,7 +203,7 @@ function ClientDetail({ client, onBack, openReceipt }) {
           <button className="row clickable" key={s.id} onClick={() => openReceipt(s)}>
             <div className="grow">
               <div>{receiptNo(s)} · {fmtDate(s.created_at)} {fmtTime(s.created_at)}</div>
-              <div className="muted small">{(s.sale_items || []).map((l) => l.qty + ' × ' + l.name).join(', ')}</div>
+              <div className="muted small">{liveItems(s).map((l) => (s.status === 'cancelled' ? l.qty : liveQty(l)) + ' × ' + l.name).join(', ')}</div>
               <div className="chips tight">
                 {s.payment_method === 'credit' && s.status === 'paid' && (
                   <Pill tone={rest ? (s.due_date && s.due_date < todayIso() ? 'danger' : 'warn') : 'ok'}>
@@ -267,7 +300,7 @@ function Orders({ openReceipt }) {
               <button className="grow row-link" onClick={() => openReceipt(s)}>
                 <div className="b">{s.customer_name} <span className="muted small">· {receiptNo(s)}</span></div>
                 <div className="muted small">{[s.delivery_zone, s.delivery_address].filter(Boolean).join(' · ') || 'Adresse non précisée'}</div>
-                <div className="muted small">{(s.sale_items || []).map((l) => l.qty + ' × ' + l.name).join(', ')} · {fmt(s.total)}</div>
+                <div className="muted small">{liveItems(s).map((l) => (s.status === 'cancelled' ? l.qty : liveQty(l)) + ' × ' + l.name).join(', ')} · {fmt(s.total)}</div>
               </button>
               <Pill tone={d.tone}>{d.short}</Pill>
               {d.next && <div className="row-actions"><Button small variant="primary" icon="truck" onClick={() => advance(s)}>{d.nextLabel}</Button></div>}
@@ -405,40 +438,85 @@ function ProspectDetail({ p, onBack, goSell }) {
   );
 }
 
-// ---------------------------------------------------------------- Import de contacts
+// ---------------------------------------------------------------- Ajout / import de clients
 function ImportContacts() {
   const { actions } = useShop();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  async function save(list) {
-    if (!list.length) return;
+  const [form, setForm] = useState(false);
+  const [f, setF] = useState({ name: '', phone: '', address: '' });
+  const [err, setErr] = useState('');
+  const fileRef = useRef(null);
+
+  async function save(list, manual) {
+    if (!list.length) { setErr('Aucun contact trouvé.'); return; }
     setBusy(true);
+    setErr('');
     try {
       const n = await actions.addCustomers(list);
       toast(n ? n + ' client(s) ajouté(s)' : 'Ces contacts sont déjà dans vos clients');
+      if (manual) { setF({ name: '', phone: '', address: '' }); setForm(false); }
     } catch (e) {
-      toast(errMsg(e));
+      setErr(errMsg(e));
     }
     setBusy(false);
   }
   async function fromPhone() {
-    try { await save(await pickContacts(true)); } catch { /* annulé */ }
+    setErr('');
+    try {
+      const list = await pickContacts(true);
+      if (list.length) await save(list);
+    } catch (e) {
+      if (e && e.name !== 'AbortError' && e.name !== 'InvalidStateError') {
+        setErr("Ce téléphone ne permet pas d'ouvrir les contacts ici. Utilisez « Fichier de contacts » ou « Nouveau client ».");
+      }
+    }
   }
   async function fromFile(e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
-    if (file) await save(parseVcf(await file.text()));
+    if (!file) return;
+    try {
+      await save(parseVcf(await file.text()));
+    } catch {
+      setErr('Impossible de lire ce fichier de contacts.');
+    }
   }
   return (
-    <div className="import-row">
-      {canPickContacts() ? (
-        <Button small icon="contact" busy={busy} onClick={fromPhone}>Importer des contacts</Button>
-      ) : (
-        <label className="btn small">
-          <Icon name="contact" size={16} /> Importer des contacts (.vcf)
-          <input type="file" accept=".vcf,text/vcard,text/x-vcard" hidden onChange={fromFile} />
-        </label>
+    <div className="import-box">
+      <div className="import-row">
+        <Button small variant="primary" icon="userplus" onClick={() => { setForm(!form); setErr(''); }}>Nouveau client</Button>
+        {canPickContacts() && <Button small icon="contact" busy={busy} onClick={fromPhone}>Mes contacts</Button>}
+        <Button small icon="download" busy={busy} onClick={() => fileRef.current && fileRef.current.click()}>Fichier de contacts</Button>
+        <input ref={fileRef} type="file" accept=".vcf,text/vcard,text/x-vcard,text/directory" hidden onChange={fromFile} />
+      </div>
+      {form && (
+        <div className="sub-form stack">
+          <div className="frow">
+            <label className="lf"><span>Nom du client</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Ex. Awa Diop" /></label>
+            <DictateChain steps={[
+              { key: 'name', label: 'Dites le nom du client…', apply: (t) => setF((x) => ({ ...x, name: t })) },
+              { key: 'phone', label: 'Dites le numéro de téléphone…', apply: (t) => setF((x) => ({ ...x, phone: /\d/.test(t) ? t.replace(/[^\d ]/g, '').trim() : t })) },
+              { key: 'address', label: "Dites l'adresse…", apply: (t) => setF((x) => ({ ...x, address: t })) },
+            ]} />
+          </div>
+          <div className="frow">
+            <label className="lf"><span>Numéro WhatsApp</span><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" placeholder="Ex. 77 123 45 67" /></label>
+            {canPickContacts()
+              ? <button type="button" className="side-icon" aria-label="Choisir dans mes contacts"
+                  onClick={async () => { try { const [c] = await pickContacts(false); if (c) setF((x) => ({ ...x, name: c.name, phone: c.phone })); } catch { /* annulé */ } }}>
+                  <Icon name="contact" size={18} /></button>
+              : <span />}
+          </div>
+          <div className="frow">
+            <label className="lf"><span>Adresse</span><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="Ex. Médina, Rue 11 x 22" /></label>
+            <span />
+          </div>
+          <Button variant="primary" block icon="save" busy={busy}
+            onClick={() => (f.name.trim() ? save([{ ...f, name: f.name.trim() }], true) : setErr('Saisissez le nom du client.'))}>Enregistrer le client</Button>
+        </div>
       )}
+      <ErrorText>{err}</ErrorText>
     </div>
   );
 }

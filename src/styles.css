@@ -789,3 +789,50 @@ body::after { background: #2563eb; opacity: .25; }
 .plan-admin { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .plan-card.pro .btn.danger-ghost { color: #fff; border-color: rgba(255,255,255,.5); }
 .plan-card.pro .btn.primary { background: #fff !important; color: var(--violet-2); }
+.import-box { margin: -2px 0 12px; }
+.import-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; margin: 0; }
+.import-box .sub-form { margin-top: 10px; }
+.plan-price s { color: var(--muted); font-weight: 700; margin-right: 4px; }
+.promo-row { display: flex; align-items: center; gap: 10px; }
+.promo-row input { max-width: 170px; text-transform: uppercase; }
+.promo-row .ok { color: var(--green); font-size: 13px; }
+.account { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.account-email { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--violet-2); word-break: break-all; }
+/* Ventes : tuiles produits plus petites (3 par ligne) */
+.pgrid.shop.compact { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pgrid.shop.compact .ptile { min-height: 0; padding: 8px 6px 8px; border-radius: 16px; gap: 2px; }
+.pgrid.shop.compact .pimg { height: 62px; border-radius: 12px; margin-bottom: 4px; }
+.pgrid.shop.compact .pn { font-size: 12.5px; line-height: 1.2; }
+.pgrid.shop.compact .pp { font-size: 13.5px; }
+.pgrid.shop.compact .ps { font-size: 10.5px; }
+.pgrid.shop.compact .ribbon { font-size: 9.5px; padding: 3px 8px 3px 9px; border-bottom-right-radius: 10px; }
+.pgrid.shop.compact .badge { top: 5px; right: 5px; min-width: 20px; height: 20px; font-size: 11px; }
+.frow:has(.side-pair) { grid-template-columns: 1fr auto; }
+.side-pair { display: inline-flex; gap: 8px; }
+.cancel-items { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 12px; border-radius: 16px; background: #fff7f5; border: 1px solid rgba(236, 72, 153, .2); }
+.cancel-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 12px; }
+.cancel-line.on { background: rgba(236, 72, 153, .08); }
+.cancel-line .check { margin: 0; flex: 1; }
+.cancel-line select { width: 70px; min-height: 38px; }
+.cancel-sum { font-size: 14px; color: var(--pink); }
+.cancel-items .link-btn { align-self: center; }
+.line-cancelled { color: var(--muted); font-size: 12px; }
+.cancel-section { margin-top: 14px; }
+.sub-toggle { margin: 0 0 6px; }
+.sub-toggle .sub { display: flex; align-items: center; gap: 6px; margin: 0; }
+.sale-pick { padding: 8px 10px; border-radius: 12px; border: 1px solid var(--border); margin: 0; }
+.sale-pick.on { border-color: var(--pink); background: rgba(236,72,153,.06); }
+
+/* prix Pro sur une ligne */
+.plan-price { flex-wrap: wrap; }
+.plan-price s, .plan-price strong, .plan-price span { white-space: nowrap; }
+.plan-price strong { font-size: 24px; }
+
+/* Photo : un seul bouton, deux choix (appareil photo ou galerie) */
+.photo-wrap { position: relative; }
+.photo-wrap .photo-pick { width: 100%; font: inherit; font-size: 12px; font-weight: 700; }
+.photo-menu { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; min-width: 210px; background: #fff; border-radius: 14px; box-shadow: 0 12px 30px rgba(27, 19, 56, .25); padding: 6px; display: flex; flex-direction: column; animation: pop .18s ease-out; }
+.photo-opt { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 10px; font-weight: 600; color: var(--ink, #1b1338); cursor: pointer; }
+.photo-opt:active, .photo-opt:hover { background: #f1efff; }
+.photo-opt svg { color: var(--violet-2); }
+.photo-opt { white-space: nowrap; }

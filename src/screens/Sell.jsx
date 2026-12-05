@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShop } from '../lib/store.jsx';
 import { zonesOf } from '../lib/clients.js';
-import { PAYMENTS, errMsg, fmt, plural } from '../lib/format.js';
+import { PAYMENTS, capFirst, capName, errMsg, fmt, plural } from '../lib/format.js';
 import { Button, ErrorText, Field, Icon, PayPicker, Sheet, Thumb, confetti, useToast } from '../components/ui.jsx';
 import { Shortcut } from '../components/Illus.jsx';
 import { Scanner } from '../components/Scanner.jsx';
-import { DictateButton, DictateChain } from '../components/Voice.jsx';
+import { DictateButton } from '../components/Voice.jsx';
 import { canPickContacts, pickContacts } from '../lib/contacts.js';
 
 const FILTERS = [
@@ -40,7 +40,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   const [checkout, setCheckout] = useState(false);
   const [step, setStep] = useState('cart'); // cart → pay
   const [finder, setFinder] = useState(false);
-  const [listening, setListening] = useState(null);
+  const listening = null;
 
   useEffect(() => {
     if (prefill) {
@@ -259,7 +259,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       ) : !list.length ? (
         <div className="empty-art small"><span>Aucun produit ne correspond.</span></div>
       ) : (
-        <div className="pgrid shop">
+        <div className="pgrid shop compact">
           {list.map((p) => {
             const left = available(p);
             const out = left <= 0;
@@ -269,7 +269,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
               <button key={p.id} className={'ptile' + (n ? ' in' : '') + (out ? ' out' : low ? ' low' : '')} disabled={out} onClick={() => add(p)}>
                 {isNew(p) && <span className="ribbon">Nouveau</span>}
                 {n > 0 && <span className="badge">{n}</span>}
-                <span className="pimg"><Thumb name={p.name} photo={p.photo} size={84} /></span>
+                <span className="pimg"><Thumb name={p.name} photo={p.photo} size={52} /></span>
                 <span className="pn">{p.name}</span>
                 <span className="pp">{fmt(p.price)}</span>
                 <span className="ps">{p.stock == null ? 'Stock illimité' : out ? 'Rupture' : 'Stock : ' + left}</span>
@@ -314,29 +314,26 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
             <div className={'frow' + (listening === 'name' ? ' listening' : '')}>
               <label className="lf">
                 <span>Nom du client</span>
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Awa Diop" autoComplete="off" />
+                <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setName(capName(name))} placeholder="Ex. Awa Diop" autoComplete="off" />
               </label>
-              <DictateChain onStep={setListening} steps={[
-                { key: 'name', label: 'Dites le nom du client…', apply: (t) => setName(t) },
-                { key: 'phone', label: 'Dites le numéro de téléphone…', apply: (t) => setPhone(/\d/.test(t) ? t.replace(/[^\d ]/g, '').trim() : t) },
-                { key: 'address', label: "Dites l'adresse…", apply: (t) => setAddress(t) },
-              ]} />
+              <DictateButton label="Dicter le nom" onText={(t) => setName(capName(t.replace(/\.$/, '')))} />
             </div>
             <div className={'frow' + (listening === 'phone' ? ' listening' : '')}>
               <label className="lf">
                 <span>Numéro WhatsApp</span>
                 <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="Ex. 77 123 45 67" autoComplete="off" />
               </label>
-              {canPickContacts()
-                ? <button type="button" className="side-icon" onClick={pickContact} aria-label="Choisir dans mes contacts" title="Mes contacts"><Icon name="contact" size={18} /></button>
-                : <span />}
+              <span className="side-pair">
+                {canPickContacts() && <button type="button" className="side-icon" onClick={pickContact} aria-label="Choisir dans mes contacts" title="Mes contacts"><Icon name="contact" size={18} /></button>}
+                <DictateButton label="Dicter le numéro" onText={(t) => setPhone(/\d/.test(t) ? t.replace(/[^\d ]/g, '').trim() : t)} />
+              </span>
             </div>
             <div className={'frow' + (listening === 'address' ? ' listening' : '')}>
               <label className="lf">
                 <span>Adresse</span>
-                <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Ex. Médina, Rue 11 x 22" autoComplete="off" />
+                <input value={address} onChange={(e) => setAddress(e.target.value)} onBlur={() => setAddress(capFirst(address))} placeholder="Ex. Médina, Rue 11 x 22" autoComplete="off" />
               </label>
-              <span />
+              <DictateButton label="Dicter l'adresse" onText={(t) => setAddress(capFirst(t.replace(/\.$/, '')))} />
             </div>
             {known.length > 0 && (
               <div className="chips">

@@ -61,8 +61,7 @@ function ShopDetail({ shop, onBack }) {
   }, [shop.shop_id]);
   const a = activity(shop);
   const c = (d && d.counts) || {};
-  const maxDay = d ? d.days.reduce((m, x) => Math.max(m, Number(x.t)), 1) : 1;
-  const payLabel = (m) => (PAYMENTS.find((p) => p.id === m) || { label: m }).label;
+  const maxDay = d ? d.days.reduce((m, x) => Math.max(m, Number(x.n)), 1) : 1;
   const kpi = (v, l, tone) => <div className={'kpi' + (tone ? ' ' + tone : '')}><div className="v">{v}</div><div className="l">{l}</div></div>;
 
   return (
@@ -107,77 +106,29 @@ function ShopDetail({ shop, onBack }) {
           <Card title="Activité">
             <div className="kpis three">
               {kpi(Number(c.sales), 'Ventes')}
-              {kpi(fmt(c.revenue), "Chiffre d'affaires")}
-              {kpi(Number(c.cancelled), 'Annulées', c.cancelled ? 'warn' : '')}
               {kpi(Number(c.products), 'Produits')}
               {kpi(Number(c.out_of_stock), 'En rupture', c.out_of_stock ? 'bad' : '')}
               {kpi(Number(c.staff), 'Vendeuses')}
               {kpi(Number(c.customers), 'Clients')}
               {kpi(Number(c.prospects), 'Prospects')}
-              {kpi(fmt(c.debt), 'Crédits en cours', c.debt ? 'warn' : '')}
             </div>
             <p className="muted small">
               {c.first_sale ? 'Première vente le ' + fmtDate(c.first_sale) + ' · dernière le ' + fmtDate(c.last_sale) : 'Aucune vente pour le moment'}
-              {Number(c.to_deliver) || Number(c.delivered) ? ' · livraisons : ' + c.to_deliver + ' en cours, ' + c.delivered + ' livrées' : ''}
             </p>
           </Card>
 
-          <Card title="Ventes des 30 derniers jours">
+          <Card title="Activité des 30 derniers jours">
             {!d.days.length ? <Empty>Aucune vente sur 30 jours.</Empty> : d.days.slice().reverse().map((x) => (
               <div className="day" key={x.day}>
                 <div className="day-head static">
-                  <span className="cap">{fmtIso(x.day)} <span className="muted small">· {plural(Number(x.n), 'vente', 'ventes')}</span></span>
-                  <span className="b">{fmt(x.t)}</span>
+                  <span className="cap">{fmtIso(x.day)}</span>
+                  <span className="b">{plural(Number(x.n), 'vente', 'ventes')}</span>
                 </div>
-                <div className="bar"><span style={{ width: Math.round((Number(x.t) / maxDay) * 100) + '%' }} /></div>
+                <div className="bar"><span style={{ width: Math.round((Number(x.n) / maxDay) * 100) + '%' }} /></div>
               </div>
             ))}
           </Card>
-
-          <Card title="Dernières ventes">
-            {!d.recent.length ? <Empty>Aucune vente.</Empty> : d.recent.map((x, i) => (
-              <div className="row" key={i}>
-                <div className="grow">
-                  <div>{fmtDate(x.at)} à {fmtTime(x.at)}</div>
-                  <div className="muted small">{plural(Number(x.items), 'article', 'articles')} · {payLabel(x.payment)}{x.seller ? ' · ' + x.seller : ''}</div>
-                </div>
-                {x.status === 'cancelled' ? <Pill tone="danger">Annulée</Pill> : <span className="b">{fmt(x.total)}</span>}
-              </div>
-            ))}
-          </Card>
-
-          {d.payments.length > 0 && (
-            <Card title="Moyens de paiement">
-              {d.payments.map((x) => (
-                <div className="row" key={x.method}>
-                  <span className="grow">{payLabel(x.method)} <span className="muted">· {plural(Number(x.n), 'vente', 'ventes')}</span></span>
-                  <span className="b">{fmt(x.t)}</span>
-                </div>
-              ))}
-            </Card>
-          )}
-
-          {d.top.length > 0 && (
-            <Card title="Produits les plus vendus">
-              {d.top.map((x) => (
-                <div className="row" key={x.name}>
-                  <span className="grow">{x.name} <span className="muted">· {x.q} vendu(s)</span></span>
-                  <span className="b">{fmt(x.t)}</span>
-                </div>
-              ))}
-            </Card>
-          )}
-
-          <Card title="Catalogue" right={<span className="muted">{plural(Number(c.products), 'produit', 'produits')}</span>}>
-            {!d.products.length ? <Empty>Aucun produit ajouté.</Empty> : d.products.map((x, i) => (
-              <div className="row" key={i}>
-                <span className="grow">{x.name}</span>
-                <span className="muted small">{x.stock == null ? '' : 'stock ' + x.stock + ' · '}</span>
-                <span className="b">{fmt(x.price)}</span>
-              </div>
-            ))}
-          </Card>
-          <p className="muted small">Les noms et numéros des clients de cette boutique restent privés et ne sont pas affichés.</p>
+          <p className="muted small">Par respect pour les boutiques, vous ne voyez ni leurs montants de vente, ni leurs clients, ni le détail de leurs ventes : seulement leur niveau d'activité.</p>
         </>
       )}
     </div>
@@ -213,7 +164,6 @@ function Shops() {
   const week = rows.filter((s) => activity(s).label === 'Active').length;
   const newMonth = rows.filter((s) => Date.now() - Date.parse(s.signed_up_at) < 30 * DAY).length;
   const sales30 = rows.reduce((t, s) => t + Number(s.nb_sales_30d), 0);
-  const rev30 = rows.reduce((t, s) => t + Number(s.revenue_30d), 0);
 
   return (
     <div className="stack-lg">
@@ -224,7 +174,6 @@ function Shops() {
           <div className="kpi"><div className="v">{newMonth}</div><div className="l">Nouvelles (30 jours)</div></div>
           <div className="kpi"><div className="v">{sales30}</div><div className="l">Ventes (30 jours)</div></div>
         </div>
-        <p className="muted small">Chiffre d'affaires de toutes les boutiques sur 30 jours : <b>{fmt(rev30)}</b></p>
       </Card>
 
       <Card title="Boutiques" right={<span className="muted">{plural(rows.length, 'boutique', 'boutiques')}</span>}>
@@ -241,7 +190,7 @@ function Shops() {
                 <div className="muted small">{s.shop_email}{s.shop_phone ? ' · ' + s.shop_phone : ''}</div>
                 <div className="muted small">
                   Inscrite le {fmtDate(s.signed_up_at)} · {plural(Number(s.nb_products), 'produit', 'produits')} ·{' '}
-                  {plural(Number(s.nb_sales), 'vente', 'ventes')} ({fmt(s.revenue)})
+                  {plural(Number(s.nb_sales), 'vente', 'ventes')}
                   {s.last_sale_at ? ' · dernière vente le ' + fmtDate(s.last_sale_at) : ''}
                 </div>
               </button>

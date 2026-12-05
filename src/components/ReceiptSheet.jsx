@@ -4,12 +4,14 @@ import { deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, payment
 import { remainingOf } from '../lib/clients.js';
 import { buildReceiptPdf, downloadFile, shareReceipt } from '../lib/receipt.js';
 import { ErrorText, Icon, Pill, Sheet, useToast } from './ui.jsx';
+import { CancelItems } from './CancelItems.jsx';
 
 export function ReceiptSheet({ sale: initial, onClose }) {
   const { shop, sales, actions } = useShop();
   const toast = useToast();
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  const [cancelOpen, setCancelOpen] = useState(false);
   // Toujours afficher la version la plus récente (ex. après annulation ou paiement)
   const sale = (!initial.pending && sales.find((s) => s.id === initial.id)) || initial;
   const cancelled = sale.status === 'cancelled';
@@ -40,18 +42,6 @@ export function ReceiptSheet({ sale: initial, onClose }) {
       setErr(errMsg(e));
     }
   }
-  async function cancel() {
-    if (!window.confirm('Annuler la vente ' + receiptNo(sale) + ' ? Le stock sera remis.')) return;
-    setBusy('cancel');
-    try {
-      await actions.cancelSale(sale.id);
-      toast('Vente annulée, stock rétabli');
-    } catch (e) {
-      setErr(errMsg(e));
-    }
-    setBusy('');
-  }
-
   return (
     <Sheet title={'Reçu ' + receiptNo(sale)} onClose={onClose}>
       <div className="receipt">
@@ -65,12 +55,18 @@ export function ReceiptSheet({ sale: initial, onClose }) {
           <span>Paiement : {paymentLabel(sale.payment_method)}</span>
         </div>
         <div className="receipt-lines">
-          {(sale.sale_items || []).map((l, i) => (
-            <div className="row" key={l.id || i}>
-              <span>{l.qty} × {l.name}</span>
-              <span>{fmt(l.line_total)}</span>
-            </div>
-          ))}
+          {(sale.sale_items || []).map((l, i) => {
+            const q = cancelled ? l.qty : l.qty - (l.cancelled_qty || 0);
+            if (!cancelled && q <= 0) {
+              return <div className="row line-cancelled" key={l.id || i}><s>{l.qty} × {l.name}</s><span>annulé</span></div>;
+            }
+            return (
+              <div className="row" key={l.id || i}>
+                <span>{q} × {l.name}{!cancelled && l.cancelled_qty ? <em className="line-cancelled"> ({l.cancelled_qty} annulé)</em> : null}</span>
+                <span>{fmt(q * l.unit_price)}</span>
+              </div>
+            );
+          })}
         </div>
         <div className="receipt-total">
           <span>Total</span>
@@ -100,9 +96,10 @@ export function ReceiptSheet({ sale: initial, onClose }) {
       {!sale.pending && (
         <div className="small-actions">
           <button className="link-btn" onClick={download}><Icon name="download" size={15} /> Télécharger</button>
-          {!cancelled && <button className="link-btn danger" onClick={cancel} disabled={busy === 'cancel'}><Icon name="x" size={15} /> Annuler la vente</button>}
+          {!cancelled && <button className="link-btn danger" onClick={() => setCancelOpen(!cancelOpen)}><Icon name="x" size={15} /> Annuler des produits</button>}
         </div>
       )}
+      {cancelOpen && !cancelled && !sale.pending && <CancelItems sale={sale} onDone={() => setCancelOpen(false)} />}
     </Sheet>
   );
 }

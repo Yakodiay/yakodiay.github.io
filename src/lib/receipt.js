@@ -14,7 +14,7 @@ export async function buildReceiptPdf(sale, shop) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const items = sale.sale_items || [];
+  const items = (sale.sale_items || []).filter((it) => sale.status === 'cancelled' || it.qty - (it.cancelled_qty || 0) > 0);
   const W = 226; // 80 mm
   const M = 14;
   const H = 290 + items.length * 30 + (shop && shop.receipt_note ? 30 : 0);
@@ -73,10 +73,12 @@ export async function buildReceiptPdf(sale, shop) {
     const lines = wrap(it.name, 9, W - 2 * M - 70);
     lines.forEach((l, i) => {
       text(l, M, 9, i === 0 ? bold : font);
-      if (i === 0) right(fmt(it.line_total), 9);
+      const q = sale.status === 'cancelled' ? it.qty : it.qty - (it.cancelled_qty || 0);
+      if (i === 0) right(fmt(q * it.unit_price), 9);
       y -= 11;
     });
-    text(it.qty + ' x ' + fmt(it.unit_price), M, 8, font, muted);
+    const q2 = sale.status === 'cancelled' ? it.qty : it.qty - (it.cancelled_qty || 0);
+    text(q2 + ' x ' + fmt(it.unit_price) + (it.cancelled_qty && sale.status !== 'cancelled' ? '  (' + it.cancelled_qty + ' annule)' : ''), M, 8, font, muted);
     y -= 15;
   }
   rule();
