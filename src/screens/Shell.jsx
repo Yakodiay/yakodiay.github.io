@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { sb } from '../lib/supabase.js';
-import { DEFAULT_MESSAGES, errMsg, fmtTime, messageTemplate } from '../lib/format.js';
+import { DEFAULT_MESSAGES, errMsg, fmt, fmtIso, fmtTime, messageTemplate, waLink } from '../lib/format.js';
 import { exportProducts, exportSales } from '../lib/exports.js';
 import { saveContacts } from '../lib/contacts.js';
+import { FREE_PRODUCTS, FREE_STAFF, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPro } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, Sheet, useToast } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
@@ -72,7 +73,7 @@ function VitrineSettings() {
   return (
     <>
       <h4 className="sub">Ma vitrine en ligne</h4>
-      <p className="muted small">Une page publique à partager (WhatsApp, Instagram, TikTok) : vos clientes voient vos produits et vous envoient leur commande sur WhatsApp. Elles ne voient ni vos ventes, ni vos clientes, ni vos stocks exacts.</p>
+      <p className="muted small">Une page publique à partager (WhatsApp, Instagram, TikTok) : vos clients voient vos produits et vous envoient leur commande sur WhatsApp. Elles ne voient ni vos ventes, ni vos clients, ni vos stocks exacts.</p>
       <label className="check">
         <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />
         <span><b>Ouvrir ma vitrine</b> au public</span>
@@ -95,6 +96,40 @@ function VitrineSettings() {
         </div>
       )}
     </>
+  );
+}
+
+function PlanCard() {
+  const { shop, products } = useShop();
+  const pro = isPro(shop);
+  const msg = 'Bonjour, je souhaite passer au forfait Pro Yakodiay (' + fmt(PRO_PRICE) + ' par mois). Boutique : '
+    + ((shop && shop.company) || '') + '.';
+  return (
+    <div className={'plan-card' + (pro ? ' pro' : '')}>
+      <div className="plan-head">
+        <span className="plan-badge">{pro ? 'PRO' : 'GRATUIT'}</span>
+        {pro
+          ? <span>Forfait Pro{shop.plan_until ? ' jusqu\'au ' + fmtIso(shop.plan_until) : ''}</span>
+          : <span>{products.length} / {FREE_PRODUCTS} produits utilisés</span>}
+      </div>
+      {!pro && (
+        <>
+          <ul className="plan-list">
+            <li><Icon name="check" size={16} /> Produits illimités (au lieu de {FREE_PRODUCTS})</li>
+            <li><Icon name="check" size={16} /> Toute l'équipe (au lieu de {FREE_STAFF} vendeuse)</li>
+            <li><Icon name="check" size={16} /> Exports Excel des ventes et du stock</li>
+            <li><Icon name="check" size={16} /> Vitrine sans la mention Yakodiay</li>
+          </ul>
+          <div className="plan-price"><strong>{fmt(PRO_PRICE)}</strong><span>par mois</span></div>
+          {PRO_WHATSAPP ? (
+            <a className="btn primary block" href={waLink(PRO_WHATSAPP, msg)} target="_blank" rel="noopener noreferrer"><Icon name="star" size={18} /> Passer au Pro</a>
+          ) : (
+            <a className="btn primary block" href={'mailto:' + PRO_EMAIL + '?subject=' + encodeURIComponent('Passer au forfait Pro') + '&body=' + encodeURIComponent(msg)}><Icon name="star" size={18} /> Passer au Pro</a>
+          )}
+          <p className="muted small center">Paiement par Wave ou Orange Money. Le Pro est activé dès réception du paiement.</p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -129,6 +164,9 @@ function Settings({ onClose }) {
   }
   return (
     <Sheet title="Réglages" onClose={onClose}>
+      <h4 className="sub">Mon forfait</h4>
+      <PlanCard />
+
       <h4 className="sub">Langue</h4>
       <LangPicker />
       <h4 className="sub">Votre boutique (affiché sur les reçus)</h4>
@@ -139,17 +177,17 @@ function Settings({ onClose }) {
 
       <h4 className="sub">Messages WhatsApp automatiques</h4>
       <p className="muted small">
-        Ces messages sont proposés quand vous écrivez à une cliente ; vous pouvez encore les modifier juste avant l'envoi.
+        Ces messages sont proposés quand vous écrivez à un client ; vous pouvez encore les modifier juste avant l'envoi.
         Ces mots sont remplacés automatiquement : <code>{'{cliente}'}</code> <code>{'{boutique}'}</code>{' '}
         <code>{'{recu}'}</code> <code>{'{montant}'}</code> <code>{'{interet}'}</code> <code>{'{zone}'}</code>
       </p>
       <Field label="Envoi du reçu"><textarea rows={3} value={f.msg_receipt} onChange={set('msg_receipt')} /></Field>
-      <Field label="Relance d'une cliente"><textarea rows={3} value={f.msg_client} onChange={set('msg_client')} /></Field>
+      <Field label="Relance d'un client"><textarea rows={3} value={f.msg_client} onChange={set('msg_client')} /></Field>
       <Field label="Relance d'un prospect"><textarea rows={3} value={f.msg_prospect} onChange={set('msg_prospect')} /></Field>
       <Field label="Promotion livraison groupée (par zone)"><textarea rows={3} value={f.msg_promo} onChange={set('msg_promo')} /></Field>
 
       <h4 className="sub">Alertes</h4>
-      <Field label="Alerter quand une cliente ou un prospect n'a pas donné de nouvelles depuis">
+      <Field label="Alerter quand un client ou un prospect n'a pas donné de nouvelles depuis">
         <select value={f.inactivity_days} onChange={set('inactivity_days')}>
           <option value="30">30 jours</option>
           <option value="60">60 jours</option>
@@ -163,17 +201,17 @@ function Settings({ onClose }) {
 
       <VitrineSettings />
 
-      <h4 className="sub">Contacts des clientes</h4>
+      <h4 className="sub">Contacts des clients</h4>
       <Button block icon="contact" onClick={async () => {
         const n = await saveContacts(customers, shop && shop.company);
         if (n) toast(n + ' contact(s) prêts : ouvrez le fichier pour les ajouter au téléphone');
-        else toast('Aucune cliente avec un numéro');
-      }}>Enregistrer toutes les clientes dans mon téléphone</Button>
+        else toast('Aucun client avec un numéro');
+      }}>Enregistrer tous les clients dans mon téléphone</Button>
 
       <h4 className="sub">Exporter vers Excel</h4>
       <div className="grid2">
-        <Button icon="download" onClick={() => exportSales(sales, 6)}>Ventes (6 mois)</Button>
-        <Button icon="download" onClick={() => exportProducts(products)}>Stock</Button>
+        <Button icon={isPro(shop) ? 'download' : 'lock'} onClick={() => (isPro(shop) ? exportSales(sales, 6) : toast('Les exports Excel sont inclus dans le forfait Pro'))}>Ventes (6 mois)</Button>
+        <Button icon={isPro(shop) ? 'download' : 'lock'} onClick={() => (isPro(shop) ? exportProducts(products) : toast('Les exports Excel sont inclus dans le forfait Pro'))}>Stock</Button>
       </div>
 
       <h4 className="sub">Compte</h4>

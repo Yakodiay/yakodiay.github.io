@@ -187,7 +187,7 @@ export function Summary({ openReceipt }) {
         )}
       </div>
 
-      <Card title="Synthèse de l'équipe" icon="trend" tone="blue" collapsible>
+      <Card title="Synthèse de l'équipe" icon="trend" tone="blue">
         <div className="kpis two">
           <div className="kpi big"><div className="v"><CountUp value={total} format={fmt} /></div><div className="l">Total des ventes</div></div>
           {kpi(count, 'Nombre de ventes')}
@@ -201,25 +201,6 @@ export function Summary({ openReceipt }) {
           </div>
         )}
       </Card>
-
-      {debtTotal > 0 && (
-        <Card collapsible title="Dettes clientes" icon="wallet" tone="gold" right={<span className="muted">{plural(debtors, 'cliente', 'clientes')}</span>}>
-          {debtLate > 0 && <div className="note bad">En retard : {fmt(debtLate)}</div>}
-          {debts.sort((a, b) => (a.due_date || '') < (b.due_date || '') ? -1 : 1).slice(0, 8).map((s) => {
-            const late = s.due_date && s.due_date < todayIso();
-            return (
-              <button className="row clickable" key={s.id} onClick={() => openReceipt(s)}>
-                <div className="grow">
-                  <div className="b">{s.customer_name}</div>
-                  <div className="muted small">{receiptNo(s)}{s.due_date ? ' · échéance ' + fmtIso(s.due_date) : ''}</div>
-                </div>
-                <span className={'b ' + (late ? 'bad' : 'warn')}>{fmt(remainingOf(s))}</span>
-              </button>
-            );
-          })}
-          <p className="muted small">Pour encaisser un paiement, ouvrez la fiche de la cliente dans l'onglet Clients.</p>
-        </Card>
-      )}
 
       {pending.length > 0 && (
         <Card title="Ventes en attente d'envoi" icon="clock" tone="gold" right={<Button small icon="refresh" onClick={() => actions.retryPending()}>Réessayer</Button>}>
@@ -236,36 +217,7 @@ export function Summary({ openReceipt }) {
         </Card>
       )}
 
-      <Card collapsible title="Par moyen de paiement" icon="card" tone="cyan">
-        {!byPay.length ? <Empty>Aucune vente sur la période.</Empty> : byPay.map(([k, v]) => (
-          <div className="row" key={k}>
-            <span className="grow"><PayDot p={PAYMENTS.find((p) => p.id === k)} />{(PAYMENTS.find((p) => p.id === k) || { label: k }).label} <span className="muted">· {plural(v.n, 'vente', 'ventes')}</span></span>
-            <span className="b">{fmt(v.t)}</span>
-          </div>
-        ))}
-      </Card>
-
-      <Team />
-
-      <Card collapsible title="Par vendeuse" icon="user" tone="violet">
-        {!bySeller.length ? <Empty>Aucune vente à répartir pour l'instant.</Empty> : bySeller.map(([k, v]) => (
-          <div className="row" key={k}>
-            <span className="grow">{k} <span className="muted">· {plural(v.n, 'vente', 'ventes')}</span></span>
-            <span className="b">{fmt(v.t)}</span>
-          </div>
-        ))}
-      </Card>
-
-      <Card collapsible title="Produits les plus vendus" icon="star" tone="gold">
-        {!top.length ? <Empty>Les produits les plus vendus apparaîtront ici.</Empty> : top.map(([k, v]) => (
-          <div className="row" key={k}>
-            <span className="grow">{k} <span className="muted">· {v.q} vendu(s)</span></span>
-            <span className="b">{fmt(v.t)}</span>
-          </div>
-        ))}
-      </Card>
-
-      <Card collapsible title="Ventes par jour" icon="chart" tone="blue" right={<span className="muted">{plural(count, 'vente', 'ventes')}</span>}>
+      <Card collapsible title="Ventes du jour" icon="chart" tone="blue" right={<span className="muted">{plural(count, 'vente', 'ventes')}</span>}>
         {!days.length ? (
           <Empty>Aucune vente pour l'instant.</Empty>
         ) : (
@@ -301,6 +253,63 @@ export function Summary({ openReceipt }) {
           })
         )}
       </Card>
+
+      <Card collapsible title="Produits les plus vendus" icon="star" tone="gold">
+        {!top.length ? <Empty>Les produits les plus vendus apparaîtront ici.</Empty> : top.map(([k, v]) => (
+          <div className="row" key={k}>
+            <span className="grow">{k} <span className="muted">· {v.q} vendu(s)</span></span>
+            <span className="b">{fmt(v.t)}</span>
+          </div>
+        ))}
+      </Card>
+
+      <Card collapsible title="Moyens de paiement" icon="card" tone="cyan">
+        {!byPay.length ? <Empty>Aucune vente sur la période.</Empty> : byPay.map(([k, v]) => (
+          <div className="row" key={k}>
+            <span className="grow"><PayDot p={PAYMENTS.find((p) => p.id === k)} />{(PAYMENTS.find((p) => p.id === k) || { label: k }).label} <span className="muted">· {plural(v.n, 'vente', 'ventes')}</span></span>
+            <span className="b">{fmt(v.t)}</span>
+          </div>
+        ))}
+      </Card>
+
+      {(
+        <Card collapsible title="Dettes clients" icon="wallet" tone="gold" right={<span className="muted">{plural(debtors, 'client', 'clients')}</span>}>
+          {!debtTotal && <Empty>Aucune dette en cours.</Empty>}
+          {debtLate > 0 && <div className="note bad">En retard : {fmt(debtLate)}</div>}
+          {debts.sort((a, b) => (a.due_date || '') < (b.due_date || '') ? -1 : 1).slice(0, 8).map((s) => {
+            const late = s.due_date && s.due_date < todayIso();
+            return (
+              <button className="row clickable" key={s.id} onClick={() => openReceipt(s)}>
+                <div className="grow">
+                  <div className="b">{s.customer_name}</div>
+                  <div className="muted small">{receiptNo(s)}{s.due_date ? ' · échéance ' + fmtIso(s.due_date) : ''}</div>
+                </div>
+                <span className={'b ' + (late ? 'bad' : 'warn')}>{fmt(remainingOf(s))}</span>
+              </button>
+            );
+          })}
+          <p className="muted small">Pour encaisser un paiement, ouvrez la fiche du client dans l'onglet Clients.</p>
+        </Card>
+      )}
+
+
+      <Team />
+
+      <Card collapsible title="Par vendeur" icon="user" tone="violet">
+        {!bySeller.length ? <Empty>Aucune vente à répartir pour l'instant.</Empty> : bySeller.map(([k, v]) => (
+          <div className="row" key={k}>
+            <span className="grow">{k} <span className="muted">· {plural(v.n, 'vente', 'ventes')}</span></span>
+            <span className="b">{fmt(v.t)}</span>
+          </div>
+        ))}
+      </Card>
+
+
+
+
+
+
+
     </div>
   );
 }

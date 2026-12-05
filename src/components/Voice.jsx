@@ -13,6 +13,62 @@ const DICTATE_ERRORS = {
   'language-not-supported': "La dictée en français n'est pas disponible sur ce navigateur.",
 };
 
+/** Écoute une seule phrase et renvoie le texte (ou '' si rien n'a été entendu). */
+export function listenOnce() {
+  return new Promise((resolve, reject) => {
+    if (!Recognition) return reject(new Error('service-not-allowed'));
+    const r = new Recognition();
+    r.lang = langInfo().speech;
+    r.interimResults = false;
+    r.continuous = false;
+    let text = '';
+    r.onresult = (e) => { text = Array.from(e.results).map((x) => x[0].transcript).join(' ').trim(); };
+    r.onerror = (e) => (e.error === 'no-speech' || e.error === 'aborted' ? resolve('') : reject(new Error(e.error)));
+    r.onend = () => resolve(text);
+    try { r.start(); } catch (e) { reject(e); }
+  });
+}
+export const canDictate = !!Recognition;
+
+/**
+ * Dictée enchaînée : nom, puis numéro, puis adresse.
+ * steps = [{ key, label, apply(text) }]
+ */
+export function DictateChain({ steps, onStep }) {
+  const [step, setStep] = useState(-1);
+  const [msg, setMsg] = useState('');
+  const stop = useRef(false);
+  if (!Recognition) return null;
+  async function run() {
+    if (step >= 0) { stop.current = true; return; }
+    stop.current = false;
+    setMsg('');
+    for (let i = 0; i < steps.length; i++) {
+      if (stop.current) break;
+      setStep(i);
+      if (onStep) onStep(steps[i].key);
+      try {
+        const t = await listenOnce();
+        if (t) steps[i].apply(t.replace(/\.$/, ''));
+      } catch (e) {
+        setMsg(DICTATE_ERRORS[e.message] || 'La dictée a échoué. Réessayez.');
+        break;
+      }
+    }
+    setStep(-1);
+    if (onStep) onStep(null);
+  }
+  return (
+    <span className="mic-wrap">
+      <button type="button" className={'mic' + (step >= 0 ? ' on' : '')} onClick={run} aria-label={step >= 0 ? 'Arrêter la dictée' : 'Dicter le nom, le numéro et l\'adresse'}>
+        <Icon name="mic" size={18} />
+      </button>
+      {step >= 0 && <span className="mic-tip">🎙️ {steps[step].label}</span>}
+      {step < 0 && msg && <span className="mic-tip err" role="alert">{msg}</span>}
+    </span>
+  );
+}
+
 /** Bouton micro : parlez, le texte s'écrit tout seul (Chrome / Android, connexion internet). */
 export function DictateButton({ onText, label = 'Dicter' }) {
   const [on, setOn] = useState(false);

@@ -63,7 +63,7 @@ export async function buildReceiptPdf(sale, shop) {
   y -= 13;
   text(fmtDate(sale.created_at) + ' à ' + fmtTime(sale.created_at), M, 8, font, muted);
   y -= 12;
-  text('Cliente : ' + sale.customer_name + (sale.customer_phone ? ' - ' + prettyPhone(sale.customer_phone) : ''), M, 8, font, muted);
+  text('Client : ' + sale.customer_name + (sale.customer_phone ? ' - ' + prettyPhone(sale.customer_phone) : ''), M, 8, font, muted);
   y -= 12;
   if (sale.staff_name) { text('Vendeuse : ' + sale.staff_name, M, 8, font, muted); y -= 12; }
   y -= 4;
@@ -119,7 +119,7 @@ export function downloadFile(file) {
 
 /**
  * Envoie le reçu PDF : sur téléphone, ouvre le partage (choisir WhatsApp) ;
- * sinon télécharge le PDF et ouvre la discussion WhatsApp de la cliente.
+ * sinon télécharge le PDF et ouvre la discussion WhatsApp de le client.
  */
 export async function shareReceipt(sale, shop, message) {
   const file = await buildReceiptPdf(sale, shop);

@@ -7,7 +7,7 @@ const LEAD_STATUS = [
   { id: 'a_contacter', label: 'À contacter', tone: 'neutral' },
   { id: 'contacte', label: 'Contactée', tone: 'violet' },
   { id: 'demo', label: 'Démo faite', tone: 'warn' },
-  { id: 'client', label: 'Cliente', tone: 'ok' },
+  { id: 'client', label: 'Client', tone: 'ok' },
   { id: 'perdu', label: 'Perdue', tone: 'danger' },
 ];
 const leadStatus = (id) => LEAD_STATUS.find((s) => s.id === id) || LEAD_STATUS[0];
@@ -18,6 +18,36 @@ function activity(s) {
   if (Date.now() - last < 7 * DAY) return { tone: 'ok', label: 'Active' };
   if (Date.now() - last < 30 * DAY) return { tone: 'warn', label: 'Peu active' };
   return { tone: 'danger', label: 'Inactive' };
+}
+
+function PlanAdmin({ shop }) {
+  const [plan, setPlan] = useState({ plan: shop.plan || 'free', plan_until: shop.plan_until || null });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const pro = plan.plan === 'pro' && (!plan.plan_until || plan.plan_until >= new Date().toISOString().slice(0, 10));
+  async function set(months) {
+    if (months === 0 && !window.confirm('Repasser ' + (shop.shop_name || 'cette boutique') + ' au forfait Gratuit ?')) return;
+    setBusy(true);
+    setErr('');
+    const { data, error } = await sb.rpc('admin_set_plan', { p_shop: shop.shop_id, p_months: months });
+    if (error) setErr(errMsg(error));
+    else setPlan(data);
+    setBusy(false);
+  }
+  return (
+    <div className={'plan-card' + (pro ? ' pro' : '')} style={{ margin: '10px 0' }}>
+      <div className="plan-head">
+        <span className="plan-badge">{pro ? 'PRO' : 'GRATUIT'}</span>
+        <span>{pro ? 'Pro' + (plan.plan_until ? " jusqu'au " + fmtIso(plan.plan_until) : '') : 'Forfait Gratuit'}</span>
+      </div>
+      <div className="plan-admin">
+        <Button small variant="primary" icon="star" busy={busy} onClick={() => set(1)}>{pro ? '+ 1 mois' : 'Activer Pro 1 mois'}</Button>
+        <Button small icon="star" busy={busy} onClick={() => set(12)}>+ 12 mois</Button>
+        {pro && <Button small variant="danger-ghost" busy={busy} onClick={() => set(0)}>Repasser en Gratuit</Button>}
+      </div>
+      <ErrorText>{err}</ErrorText>
+    </div>
+  );
 }
 
 function ShopDetail({ shop, onBack }) {
@@ -47,6 +77,7 @@ function ShopDetail({ shop, onBack }) {
           </div>
           <Pill tone={a.tone}>{a.label}</Pill>
         </div>
+        <PlanAdmin shop={shop} />
         <p className="muted small">
           Inscrite le {fmtDate(shop.signed_up_at)}
           {shop.last_login_at ? ' · dernière connexion le ' + fmtDate(shop.last_login_at) + ' à ' + fmtTime(shop.last_login_at) : ' · jamais connectée'}
@@ -81,7 +112,7 @@ function ShopDetail({ shop, onBack }) {
               {kpi(Number(c.products), 'Produits')}
               {kpi(Number(c.out_of_stock), 'En rupture', c.out_of_stock ? 'bad' : '')}
               {kpi(Number(c.staff), 'Vendeuses')}
-              {kpi(Number(c.customers), 'Clientes')}
+              {kpi(Number(c.customers), 'Clients')}
               {kpi(Number(c.prospects), 'Prospects')}
               {kpi(fmt(c.debt), 'Crédits en cours', c.debt ? 'warn' : '')}
             </div>
@@ -146,7 +177,7 @@ function ShopDetail({ shop, onBack }) {
               </div>
             ))}
           </Card>
-          <p className="muted small">Les noms et numéros des clientes de cette boutique restent privés et ne sont pas affichés.</p>
+          <p className="muted small">Les noms et numéros des clients de cette boutique restent privés et ne sont pas affichés.</p>
         </>
       )}
     </div>
@@ -161,8 +192,11 @@ function Shops() {
   const load = useCallback(async () => {
     setErr('');
     const { data, error } = await sb.rpc('admin_shops');
-    if (error) setErr(errMsg(error));
-    else setRows(data || []);
+    if (error) return setErr(errMsg(error));
+    const plans = await sb.rpc('admin_plans');
+    const byId = {};
+    (plans.data || []).forEach((p) => { byId[p.shop_id] = p; });
+    setRows((data || []).map((r) => ({ ...r, plan: (byId[r.shop_id] || {}).plan || 'free', plan_until: (byId[r.shop_id] || {}).plan_until || null })));
   }, []);
   useEffect(() => {
     load();
@@ -173,7 +207,7 @@ function Shops() {
     return (rows || []).filter((s) => !t || (s.shop_name + ' ' + s.shop_email + ' ' + s.shop_phone).toLowerCase().includes(t));
   }, [rows, q]);
 
-  if (open) return <ShopDetail shop={open} onBack={() => setOpen(null)} />;
+  if (open) return <ShopDetail shop={open} onBack={() => { setOpen(null); load(); }} />;
   if (!rows) return <Card>{err ? <ErrorText>{err}</ErrorText> : <div className="loading"><span className="spinner dark" /> Chargement…</div>}</Card>;
 
   const week = rows.filter((s) => activity(s).label === 'Active').length;
@@ -211,6 +245,7 @@ function Shops() {
                   {s.last_sale_at ? ' · dernière vente le ' + fmtDate(s.last_sale_at) : ''}
                 </div>
               </button>
+              {s.plan === 'pro' && <Pill tone="violet">PRO</Pill>}
               <Pill tone={a.tone}>{a.label}</Pill>
               <Icon name="chevron" size={18} className="go" />
             </div>
@@ -218,7 +253,7 @@ function Shops() {
         })}
       </Card>
       <p className="muted small">
-        Touchez une boutique pour voir son activité en détail. Les fiches clientes des boutiques (noms, numéros) restent privées.
+        Touchez une boutique pour voir son activité en détail. Les fiches clients des boutiques (noms, numéros) restent privées.
       </p>
     </div>
   );
@@ -291,7 +326,7 @@ function Leads() {
           <div className="kpi"><div className="v">{rows.length - count('client') - count('perdu')}</div><div className="l">En cours</div></div>
           <div className={'kpi' + (due ? ' warn' : '')}><div className="v">{due}</div><div className="l">À relancer aujourd'hui</div></div>
           <div className="kpi"><div className="v">{count('demo')}</div><div className="l">Démos faites</div></div>
-          <div className="kpi"><div className="v">{count('client')}</div><div className="l">Devenues clientes</div></div>
+          <div className="kpi"><div className="v">{count('client')}</div><div className="l">Devenues clients</div></div>
         </div>
       </Card>
 
@@ -317,7 +352,7 @@ function Leads() {
             <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer</Button>
             {f.phone && (
               <a className="btn whatsapp block" target="_blank" rel="noopener noreferrer"
-                href={waLink(f.phone, 'Bonjour ' + (f.contact || '') + ', je suis Mouhamed de Yakodiay, l\'application de caisse et de suivi des clientes pour les boutiques. Puis-je vous montrer comment elle fonctionne ?')}>
+                href={waLink(f.phone, 'Bonjour ' + (f.contact || '') + ', je suis Mouhamed de Yakodiay, l\'application de caisse et de suivi des clients pour les boutiques. Puis-je vous montrer comment elle fonctionne ?')}>
                 <Icon name="chat" size={18} /> Écrire sur WhatsApp
               </a>
             )}

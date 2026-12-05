@@ -5,8 +5,8 @@ import {
 } from '../lib/format.js';
 import { customerStats, prospectAlert, remainingOf, zonesOf } from '../lib/clients.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Pill, Segmented, WhatsAppComposer, useToast } from '../components/ui.jsx';
-import { saveContacts } from '../lib/contacts.js';
-import { DictateButton, VoiceNote } from '../components/Voice.jsx';
+import { canPickContacts, parseVcf, pickContacts, saveContacts } from '../lib/contacts.js';
+import { DictateButton, DictateChain, VoiceNote } from '../components/Voice.jsx';
 
 const DOT = { ok: 'dot-ok', pending: 'dot-warn', late: 'dot-bad', none: '' };
 
@@ -74,7 +74,7 @@ function Ledger({ client, st }) {
   );
 }
 
-// ---------------------------------------------------------------- Fiche cliente
+// ---------------------------------------------------------------- Fiche client
 function ClientDetail({ client, onBack, openReceipt }) {
   const { sales, shop, actions } = useShop();
   const toast = useToast();
@@ -124,7 +124,7 @@ function ClientDetail({ client, onBack, openReceipt }) {
         </button>
       )}
       {st.inactive && (
-        <div className="note warn"><Icon name="bell" size={16} /> Aucun achat depuis {st.since} jours : pensez à la relancer.</div>
+        <div className="note warn"><Icon name="bell" size={16} /> Aucun achat depuis {st.since} jours : pensez à le relancer.</div>
       )}
       <div className="kpis three">
         <div className="kpi"><div className="v">{st.count}</div><div className="l">Achats</div></div>
@@ -197,10 +197,10 @@ function GroupDelivery({ zone, list }) {
   }, [shop, zone]);
   const withPhone = list.filter(({ c }) => c.phone);
   return (
-    <Card title={'Livraison groupée · ' + zone} icon="truck" tone="green" right={<span className="muted">{plural(withPhone.length, 'cliente', 'clientes')}</span>}>
-      <p className="muted small">Proposez une promotion de livraison à toutes les clientes de la zone. Modifiez le message puis écrivez à chacune.</p>
+    <Card title={'Livraison groupée · ' + zone} icon="truck" tone="green" right={<span className="muted">{plural(withPhone.length, 'client', 'clients')}</span>}>
+      <p className="muted small">Proposez une promotion de livraison à toutes les clients de la zone. Modifiez le message puis écrivez à chacune.</p>
       <textarea rows={3} value={tpl} onChange={(e) => setTpl(e.target.value)} aria-label="Message de promotion" />
-      {!withPhone.length ? <Empty>Aucune cliente avec numéro dans cette zone.</Empty> : withPhone.map(({ c }) => (
+      {!withPhone.length ? <Empty>Aucun client avec numéro dans cette zone.</Empty> : withPhone.map(({ c }) => (
         <div className="row" key={c.id}>
           <div className="grow"><div className="b">{c.name}</div><div className="muted small">{c.address || prettyPhone(c.phone)}</div></div>
           <a className="btn small whatsapp" target="_blank" rel="noopener noreferrer"
@@ -250,7 +250,7 @@ function Orders({ openReceipt }) {
         <div className="grid2" style={{ marginTop: 10 }}>
           <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Statut">
             <option value="ouvertes">À livrer</option>
-            <option value="toutes">Toutes</option>
+            <option value="toutes">Tous</option>
             {DELIVERY.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
           </select>
           <select value={zone} onChange={(e) => setZone(e.target.value)} aria-label="Zone">
@@ -301,14 +301,23 @@ function ProspectForm({ onDone }) {
   }
   return (
     <div className="stack sub-form">
-      <Field label="Nom">
-        <div className="with-mic">
-          <input value={f.name} onChange={set('name')} placeholder="Ex. Mariama Ba" />
-          <DictateButton label="Dicter le nom" onText={(t) => setF((x) => ({ ...x, name: t.replace(/\.$/, '') }))} />
-        </div>
-      </Field>
+      <div className="frow">
+        <label className="lf"><span>Nom</span><input value={f.name} onChange={set('name')} placeholder="Ex. Mariama Ba" /></label>
+        <DictateChain steps={[
+          { key: 'name', label: 'Dites le nom…', apply: (t) => setF((x) => ({ ...x, name: t })) },
+          { key: 'phone', label: 'Dites le numéro de téléphone…', apply: (t) => setF((x) => ({ ...x, phone: /\d/.test(t) ? t.replace(/[^\d ]/g, '').trim() : t })) },
+          { key: 'zone', label: "Dites le quartier ou l'adresse…", apply: (t) => setF((x) => ({ ...x, zone: t })) },
+        ]} />
+      </div>
+      <div className="frow">
+        <label className="lf"><span>Numéro WhatsApp</span><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="Ex. 77 123 45 67" /></label>
+        {canPickContacts()
+          ? <button type="button" className="side-icon" aria-label="Choisir dans mes contacts" title="Mes contacts"
+              onClick={async () => { try { const [c] = await pickContacts(false); if (c) setF((x) => ({ ...x, name: c.name, phone: c.phone })); } catch { /* annulé */ } }}>
+              <Icon name="contact" size={18} /></button>
+          : <span />}
+      </div>
       <div className="grid2">
-        <Field label="Numéro WhatsApp"><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="Ex. 77 123 45 67" /></Field>
         <Field label="Zone / quartier"><input value={f.zone} onChange={set('zone')} placeholder="Ex. Médina" /></Field>
       </div>
       <Field label="Produit ou besoin discuté"><input value={f.interest} onChange={set('interest')} placeholder="Ex. Parfum pour un mariage" /></Field>
@@ -396,6 +405,44 @@ function ProspectDetail({ p, onBack, goSell }) {
   );
 }
 
+// ---------------------------------------------------------------- Import de contacts
+function ImportContacts() {
+  const { actions } = useShop();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  async function save(list) {
+    if (!list.length) return;
+    setBusy(true);
+    try {
+      const n = await actions.addCustomers(list);
+      toast(n ? n + ' client(s) ajouté(s)' : 'Ces contacts sont déjà dans vos clients');
+    } catch (e) {
+      toast(errMsg(e));
+    }
+    setBusy(false);
+  }
+  async function fromPhone() {
+    try { await save(await pickContacts(true)); } catch { /* annulé */ }
+  }
+  async function fromFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (file) await save(parseVcf(await file.text()));
+  }
+  return (
+    <div className="import-row">
+      {canPickContacts() ? (
+        <Button small icon="contact" busy={busy} onClick={fromPhone}>Importer des contacts</Button>
+      ) : (
+        <label className="btn small">
+          <Icon name="contact" size={16} /> Importer des contacts (.vcf)
+          <input type="file" accept=".vcf,text/vcard,text/x-vcard" hidden onChange={fromFile} />
+        </label>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- Écran Clients
 export function useClientAlerts() {
   const { customers, prospects, sales, shop } = useShop();
@@ -457,7 +504,7 @@ export function Clients({ openReceipt, goSell, intent }) {
       <Segmented
         value={view}
         options={[
-          { id: 'clients', label: 'Clientes' },
+          { id: 'clients', label: 'Clients' },
           { id: 'orders', label: 'Commandes' + (alerts.toDeliver ? ' (' + alerts.toDeliver + ')' : '') },
           { id: 'prospects', label: 'Prospects' },
         ]}
@@ -472,12 +519,12 @@ export function Clients({ openReceipt, goSell, intent }) {
               <div className="alerts-title"><Icon name="bell" size={18} /> À faire aujourd'hui</div>
               {alerts.late > 0 && (
                 <button className="alert-line bad" onClick={() => setFilter('retard')}>
-                  {plural(alerts.late, 'cliente a', 'clientes ont')} une dette en retard
+                  {plural(alerts.late, 'client a', 'clients ont')} une dette en retard
                 </button>
               )}
               {alerts.inactive > 0 && (
                 <button className="alert-line warn" onClick={() => setFilter('inactives')}>
-                  {plural(alerts.inactive, 'cliente', 'clientes')} sans achat depuis {days} jours ou plus
+                  {plural(alerts.inactive, 'client', 'clients')} sans achat depuis {days} jours ou plus
                 </button>
               )}
               {alerts.prospects > 0 && (
@@ -488,20 +535,21 @@ export function Clients({ openReceipt, goSell, intent }) {
             </Card>
           )}
 
-          <Card title="Clientes" icon="users" tone="violet" right={<span className="muted">{plural(customers.length, 'cliente', 'clientes')}</span>}>
+          <Card title="Clients" icon="users" tone="violet" right={<span className="muted">{plural(customers.length, 'client', 'clients')}</span>}>
+            <ImportContacts />
             <div className="search">
               <Icon name="search" size={18} />
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom ou numéro" aria-label="Rechercher une cliente" />
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom ou numéro" aria-label="Rechercher un client" />
             </div>
             <div className="grid2 filters">
               <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filtrer">
-                <option value="toutes">Toutes</option>
+                <option value="toutes">Tous</option>
                 <option value="fidele">Fidèles</option>
-                <option value="reguliere">Régulières</option>
-                <option value="nouvelle">Nouvelles</option>
+                <option value="reguliere">Réguliers</option>
+                <option value="nouvelle">Nouveaux</option>
                 <option value="dettes">Avec une dette</option>
                 <option value="retard">Dette en retard</option>
-                <option value="inactives">Inactives ({days} j)</option>
+                <option value="inactives">Inactifs ({days} j)</option>
               </select>
               <select value={zone} onChange={(e) => setZone(e.target.value)} aria-label="Zone">
                 <option value="">Toutes les zones</option>
@@ -512,9 +560,9 @@ export function Clients({ openReceipt, goSell, intent }) {
               <span><i className="dot-ok" /> À jour</span><span><i className="dot-warn" /> En cours</span><span><i className="dot-bad" /> En retard</span>
             </div>
             {!customers.length ? (
-              <Empty>Aucune cliente pour l'instant. Validez une vente pour créer une fiche.</Empty>
+              <Empty>Aucun client pour l'instant. Validez une vente pour créer une fiche.</Empty>
             ) : !rows.length ? (
-              <Empty>Aucune cliente ne correspond.</Empty>
+              <Empty>Aucun client ne correspond.</Empty>
             ) : (
               rows.map(({ c, st }) => (
                 <button className="row clickable" key={c.id} onClick={() => open(c.id)}>
@@ -527,7 +575,7 @@ export function Clients({ openReceipt, goSell, intent }) {
                     {(st.ledger.debt > 0 || st.inactive) && (
                       <div className="small">
                         {st.ledger.debt > 0 && <span className={st.ledger.status === 'late' ? 'bad b' : 'warn b'}>Doit {fmt(st.ledger.debt)} </span>}
-                        {st.inactive && <span className="muted">· inactive depuis {st.since} j</span>}
+                        {st.inactive && <span className="muted">· inactif depuis {st.since} j</span>}
                       </div>
                     )}
                   </div>

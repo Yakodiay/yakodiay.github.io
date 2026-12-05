@@ -7,7 +7,7 @@ import { Icon, Sheet, Thumb } from '../components/ui.jsx';
 import { BannerArt } from '../components/Illus.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
 
-/** Vitrine publique d'une boutique : les clientes voient les produits et commandent par WhatsApp. */
+/** Vitrine publique d'une boutique : les clients voient les produits et commandent par WhatsApp. */
 export function Vitrine({ slug }) {
   const [shop, setShop] = useState(undefined);
   const [search, setSearch] = useState('');
@@ -152,7 +152,7 @@ export function Vitrine({ slug }) {
             })}
           </div>
         )}
-        <p className="v-foot">Boutique propulsée par <b data-notr>Yakodiay</b></p>
+        {!shop.pro && <p className="v-foot">Boutique propulsée par <b data-notr>Yakodiay</b></p>}
       </div>
 
       {!open && count > 0 && createPortal(

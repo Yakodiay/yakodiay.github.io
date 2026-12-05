@@ -64,7 +64,7 @@ export function Login() {
       <div className="login-brand">
         <img src="./icon.svg" alt="" width="56" height="56" />
         <h1 data-notr>Yakodiay</h1>
-        <p>Caisse, stock et suivi des clientes, dans votre poche.</p>
+        <p>Caisse, stock et suivi des clients, dans votre poche.</p>
       </div>
       <form className="login-card" onSubmit={submit} noValidate>
         <h2>{signup ? 'Créer le compte de votre entreprise' : 'Connexion à votre espace vente'}</h2>

@@ -58,6 +58,8 @@ export function ShopProvider({ user, children }) {
     }
   });
   const pendingRef = useRef(pending);
+  const stateRef = useRef(EMPTY);
+  stateRef.current = data;
   const loadingRef = useRef(null);
 
   const savePending = useCallback(
@@ -279,6 +281,18 @@ export function ShopProvider({ user, children }) {
       deleteProduct: (id) => after(() => q(sb.from('products').update({ archived: true }).eq('id', id))),
       restock: (id, qty) => after(() => q(sb.rpc('restock', { p_product_id: id, p_qty: qty }))),
       updateCustomer: (id, f) => after(() => q(sb.from('customers').update(f).eq('id', id))),
+      addCustomers: (list) => {
+        const have = new Set(stateRef.current.customers.map((c) => c.phone).filter(Boolean));
+        const rows = [];
+        list.forEach((c) => {
+          const phone = normPhone(c.phone);
+          if (!c.name || (phone && have.has(phone))) return;
+          if (phone) have.add(phone);
+          rows.push({ name: c.name.trim().slice(0, 120), phone: phone || null, address: (c.address || '').slice(0, 200) });
+        });
+        if (!rows.length) return Promise.resolve(0);
+        return after(() => q(sb.from('customers').insert(rows))).then(() => rows.length);
+      },
       addProspect: (p) =>
         after(() =>
           q(

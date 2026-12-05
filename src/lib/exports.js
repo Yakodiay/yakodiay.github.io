@@ -19,7 +19,7 @@ export function exportSales(sales, months = 6) {
   from.setMonth(from.getMonth() - Math.min(6, months));
   const list = sales.filter((s) => Date.parse(s.created_at) >= from.getTime());
   save('ventes-' + Math.min(6, months) + '-mois', [
-    ['Reçu', 'Date', 'Heure', 'Cliente', 'Vendeuse', 'Paiement', 'Statut', 'Articles', 'Total (FCFA)', 'Reste à payer (FCFA)'],
+    ['Reçu', 'Date', 'Heure', 'Client', 'Vendeuse', 'Paiement', 'Statut', 'Articles', 'Total (FCFA)', 'Reste à payer (FCFA)'],
     ...list.map((s) => [
       receiptNo(s),
       fmtDate(s.created_at),

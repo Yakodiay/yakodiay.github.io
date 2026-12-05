@@ -60,7 +60,7 @@ export function ReceiptSheet({ sale: initial, onClose }) {
           <span className="muted">{fmtDate(sale.created_at)} à {fmtTime(sale.created_at)}</span>
         </div>
         <div className="receipt-meta">
-          <span>Cliente : <b>{sale.customer_name}</b>{sale.customer_phone ? ' · ' + prettyPhone(sale.customer_phone) : ''}</span>
+          <span>Client : <b>{sale.customer_name}</b>{sale.customer_phone ? ' · ' + prettyPhone(sale.customer_phone) : ''}</span>
           {sale.staff_name && <span>Vendeuse : {sale.staff_name}</span>}
           <span>Paiement : {paymentLabel(sale.payment_method)}</span>
         </div>

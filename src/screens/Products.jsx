@@ -1,14 +1,15 @@
 import { useCallback, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
+import { FREE_PRODUCTS, isPro } from '../lib/plans.js';
 import { errMsg, fmt, fmtDate, fmtTime, imageToDataUrl, plural } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Thumb, useToast } from '../components/ui.jsx';
 import { Scanner } from '../components/Scanner.jsx';
 
-const MOVE_LABEL = { initial: 'Stock initial', vente: 'Vente', reassort: 'Réassort', annulation: 'Annulation', correction: 'Correction' };
+const MOVE_LABEL = { initial: 'Stock initial', vente: 'Vente', reassort: 'Réapprovisionnement', annulation: 'Annulation', correction: 'Correction' };
 const blank = { name: '', price: '', barcode: '', stock: '', photo: '' };
 
 export function Products() {
-  const { products, moves, actions } = useShop();
+  const { products, moves, actions, shop } = useShop();
   const toast = useToast();
   const [f, setF] = useState(blank);
   const [editing, setEditing] = useState(null);
@@ -139,6 +140,11 @@ export function Products() {
           </div>
         </div>
         {scan && <Scanner onCode={onCode} onClose={() => setScan(false)} />}
+        {!isPro(shop) && !editing && (
+          <p className={'muted small' + (products.length >= FREE_PRODUCTS ? ' warn b' : '')}>
+            Forfait Gratuit : {products.length} / {FREE_PRODUCTS} produits{products.length >= FREE_PRODUCTS ? ' · passez au Pro (Réglages) pour en ajouter' : ''}
+          </p>
+        )}
         <ErrorText>{err}</ErrorText>
         <div className="stack">
           <Button variant="primary" block icon={editing ? 'save' : 'plus'} busy={busy} onClick={save}>{editing ? 'Enregistrer' : 'Ajouter le produit'}</Button>
@@ -146,7 +152,7 @@ export function Products() {
         </div>
       </Card>
 
-      <Card title="Catalogue" icon="box" tone="blue" right={<span className="muted">{plural(products.length, 'produit', 'produits')}</span>}>
+      <Card collapsible title="Catalogue" icon="box" tone="blue" right={<span className="muted">{plural(products.length, 'produit', 'produits')}</span>}>
         {!products.length ? (
           <Empty>Aucun produit pour l'instant. Ajoutez le premier ci-dessus.</Empty>
         ) : (
@@ -175,7 +181,7 @@ export function Products() {
       </Card>
 
       {products.length > 0 && (
-        <Card title="Réassort" icon="plus" tone="green">
+        <Card collapsible title="Réapprovisionner" icon="plus" tone="green">
           <Field label="Produit">
             <select value={restockId} onChange={(e) => setRestockId(e.target.value)}>
               {products.map((p) => (
@@ -191,7 +197,7 @@ export function Products() {
         </Card>
       )}
 
-      <Card title="Derniers mouvements de stock" icon="refresh" tone="violet">
+      <Card collapsible defaultOpen={false} title="Derniers mouvements de stock" icon="refresh" tone="violet">
         {!moves.length ? <Empty>Aucun mouvement pour l'instant.</Empty> : moves.slice(0, 15).map((m) => (
           <div className="row" key={m.id}>
             <div className="grow">

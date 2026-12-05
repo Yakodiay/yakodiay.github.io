@@ -1,11 +1,11 @@
 import { DAY, todayIso } from './format.js';
 
-/** Statut d'une cliente selon ses achats. */
+/** Statut d'un client selon ses achats. */
 export function tierOf(count, total) {
   if (!count) return { id: 'none', label: 'Sans achat', tone: 'neutral' };
   if (count >= 5 || total > 50000) return { id: 'fidele', label: 'Fidèle', tone: 'ok' };
-  if (count >= 2) return { id: 'reguliere', label: 'Régulière', tone: 'violet' };
-  return { id: 'nouvelle', label: 'Nouvelle', tone: 'neutral' };
+  if (count >= 2) return { id: 'reguliere', label: 'Régulier', tone: 'violet' };
+  return { id: 'nouvelle', label: 'Nouveau', tone: 'neutral' };
 }
 
 /** Reste à payer sur une vente (0 si payée ou annulée). */
@@ -23,7 +23,7 @@ export function ledgerOf(sales) {
   return { debt, late: 0, open, status: 'pending', label: 'Paiement en cours', tone: 'warn' };
 }
 
-/** Tout ce qu'il faut savoir sur une cliente. */
+/** Tout ce qu'il faut savoir sur un client. */
 export function customerStats(c, sales, inactivityDays = 30) {
   const all = sales.filter((s) => s.customer_id === c.id);
   const paid = all.filter((s) => s.status === 'paid');

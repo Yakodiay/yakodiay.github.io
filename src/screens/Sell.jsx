@@ -6,7 +6,8 @@ import { PAYMENTS, errMsg, fmt, plural } from '../lib/format.js';
 import { Button, ErrorText, Field, Icon, PayPicker, Sheet, Thumb, confetti, useToast } from '../components/ui.jsx';
 import { Shortcut } from '../components/Illus.jsx';
 import { Scanner } from '../components/Scanner.jsx';
-import { DictateButton } from '../components/Voice.jsx';
+import { DictateButton, DictateChain } from '../components/Voice.jsx';
+import { canPickContacts, pickContacts } from '../lib/contacts.js';
 
 const FILTERS = [
   { id: 'all', label: 'Tous' },
@@ -37,6 +38,9 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('all');
   const [checkout, setCheckout] = useState(false);
+  const [step, setStep] = useState('cart'); // cart → pay
+  const [finder, setFinder] = useState(false);
+  const [listening, setListening] = useState(null);
 
   useEffect(() => {
     if (prefill) {
@@ -115,7 +119,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
     [products, cart, reserved],
   );
 
-  // Suggestion de cliente déjà connue à partir du nom ou du numéro
+  // Suggestion de client déjà connue à partir du nom ou du numéro
   const known = useMemo(() => {
     const n = name.trim().toLowerCase();
     const d = phone.replace(/\D/g, '');
@@ -126,9 +130,31 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       .slice(0, 3);
   }, [customers, name, phone]);
 
-  async function validate() {
+  // Étape 1 : vérifier le panier et le client, puis afficher les moyens de paiement
+  function toPayment() {
     setErr('');
-    if (!name.trim()) return setErr('Saisissez le nom de la cliente.');
+    if (!lines.length) return setErr('Ajoutez au moins un produit au panier.');
+    if (!name.trim()) return setErr('Saisissez le nom du client.');
+    if (team.length && !seller) return setErr('Choisissez la vendeuse avant de valider.');
+    if (seller && !isUnlocked && !/^\d{4}$/.test(pin)) return setErr('Saisissez le code à 4 chiffres de ' + seller.name + '.');
+    if (delivery && !zone.trim()) return setErr('Indiquez la zone de livraison.');
+    setStep('pay');
+  }
+  async function choosePay(m) {
+    setPayment(m);
+    setErr('');
+    if (m !== 'credit') await validate(m);
+  }
+  async function pickContact() {
+    try {
+      const [c] = await pickContacts(false);
+      if (c) { setName(c.name); setPhone(c.phone); }
+    } catch { /* annulé */ }
+  }
+
+  async function validate(method = payment) {
+    setErr('');
+    if (!name.trim()) return setErr('Saisissez le nom du client.');
     if (!lines.length) return setErr('Ajoutez au moins un produit au panier.');
     if (team.length) {
       if (!seller) return setErr('Choisissez la vendeuse avant de valider.');
@@ -151,19 +177,19 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       }
     }
     const dep = parseInt(deposit, 10) || 0;
-    if (payment === 'credit' && dep > total) return setErr("L'acompte ne peut pas dépasser le total.");
+    if (method === 'credit' && dep > total) return setErr("L'acompte ne peut pas dépasser le total.");
     if (delivery && !zone.trim()) return setErr('Indiquez la zone de livraison.');
     const due = new Date(Date.now() + Number(dueDays) * 86400000);
     const extras = {
-      dueDate: payment === 'credit' ? due.toISOString().slice(0, 10) : null,
-      deposit: payment === 'credit' ? dep : 0,
+      dueDate: method === 'credit' ? due.toISOString().slice(0, 10) : null,
+      deposit: method === 'credit' ? dep : 0,
       delivery,
       zone: zone.trim(),
       address: address.trim(),
     };
     setBusy(true);
     try {
-      const sale = await actions.createSale({ items: lines, customerName: name.trim(), customerPhone: phone.trim(), payment, staff: seller || null, extras });
+      const sale = await actions.createSale({ items: lines, customerName: name.trim(), customerPhone: phone.trim(), payment: method, staff: seller || null, extras });
       confetti();
       setCart({});
       setName('');
@@ -175,6 +201,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       setAddress('');
       setScanMsg('');
       setCheckout(false);
+      setStep('cart');
       openReceipt(sale);
       toast(sale.pending ? 'Vente gardée sur le téléphone (hors ligne)' : 'Vente enregistrée');
     } catch (e) {
@@ -194,23 +221,28 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   }
   return (
     <div className="home">
-      <form className="topsearch" onSubmit={onSearch} role="search">
-        <div className="search-pill">
-          <Icon name="search" size={20} />
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Que cherchez-vous ?" aria-label="Rechercher un produit" />
-          <DictateButton label="Dicter le produit" onText={(t) => setSearch(t.replace(/\.$/, ''))} />
-        </div>
-        <button type="button" className="round-btn accent" onClick={() => { setErr(''); setScan(!scan); }} aria-label="Scanner un code-barres"><Icon name="scan" size={20} /></button>
-      </form>
+      <div className="section-head">
+        <h3>{search.trim() ? 'Résultats' : 'Tous les produits'}</h3>
+        <button type="button" className={'round-btn accent small' + (finder ? ' on' : '')} onClick={() => { setFinder(!finder); if (finder) { setSearch(''); setScan(false); } }}
+          aria-label={finder ? 'Fermer la recherche' : 'Rechercher ou scanner un produit'} aria-expanded={finder}>
+          <Icon name={finder ? 'x' : 'search'} size={20} />
+        </button>
+      </div>
+      {finder && (
+        <form className="topsearch" onSubmit={onSearch} role="search">
+          <div className="search-pill">
+            <Icon name="search" size={20} />
+            <input type="search" autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nom ou code-barres" aria-label="Rechercher un produit" />
+            <DictateButton label="Dicter le produit" onText={(t) => setSearch(t.replace(/\.$/, ''))} />
+          </div>
+          <button type="button" className="round-btn accent" onClick={() => { setErr(''); setScan(!scan); }} aria-label="Scanner un code-barres"><Icon name="scan" size={20} /></button>
+        </form>
+      )}
       {scan && <Scanner onCode={addByCode} onClose={() => setScan(false)} />}
       {scanMsg && <div className="okmsg small">{scanMsg}</div>}
       {!checkout && <ErrorText>{err}</ErrorText>}
 
 
-      <div className="section-head">
-        <h3>{search.trim() ? 'Résultats' : 'Tous les produits'}</h3>
-        <span className="muted">{plural(list.length, 'produit', 'produits')}</span>
-      </div>
       <div className="filter-tabs" role="tablist">
         {FILTERS.map((f) => (
           <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className={filter === f.id ? 'on' : ''} onClick={() => setFilter(f.id)}>{f.label}</button>
@@ -256,7 +288,8 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       )}
 
       {checkout && createPortal(
-        <Sheet title="Panier" onClose={() => setCheckout(false)}>
+        <Sheet title={step === 'pay' ? 'Paiement' : 'Panier'} onClose={() => { setCheckout(false); setStep('cart'); }}>
+          {step === 'cart' ? (
           <div className="cart">
             {!lines.length ? (
               <div className="empty-art small"><span>Touchez un produit pour l'ajouter au panier.</span></div>
@@ -277,18 +310,31 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
               ))
             )}
 
-            <h4 className="sub">Cliente</h4>
-            <div className="frow">
+            <h4 className="sub">Client</h4>
+            <div className={'frow' + (listening === 'name' ? ' listening' : '')}>
               <label className="lf">
-                <span>Nom de la cliente</span>
+                <span>Nom du client</span>
                 <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Awa Diop" autoComplete="off" />
               </label>
-              <DictateButton label="Dicter le nom" onText={(t) => setName(t.replace(/\.$/, ''))} />
+              <DictateChain onStep={setListening} steps={[
+                { key: 'name', label: 'Dites le nom du client…', apply: (t) => setName(t) },
+                { key: 'phone', label: 'Dites le numéro de téléphone…', apply: (t) => setPhone(/\d/.test(t) ? t.replace(/[^\d ]/g, '').trim() : t) },
+                { key: 'address', label: "Dites l'adresse…", apply: (t) => setAddress(t) },
+              ]} />
             </div>
-            <div className="frow">
+            <div className={'frow' + (listening === 'phone' ? ' listening' : '')}>
               <label className="lf">
                 <span>Numéro WhatsApp</span>
                 <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="Ex. 77 123 45 67" autoComplete="off" />
+              </label>
+              {canPickContacts()
+                ? <button type="button" className="side-icon" onClick={pickContact} aria-label="Choisir dans mes contacts" title="Mes contacts"><Icon name="contact" size={18} /></button>
+                : <span />}
+            </div>
+            <div className={'frow' + (listening === 'address' ? ' listening' : '')}>
+              <label className="lf">
+                <span>Adresse</span>
+                <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Ex. Médina, Rue 11 x 22" autoComplete="off" />
               </label>
               <span />
             </div>
@@ -319,44 +365,51 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
             )}
             {isUnlocked && <div className="unlocked"><span><Icon name="check" size={16} /> Caisse ouverte pour {seller.name}</span></div>}
 
-            <div className="pay">
-              <h4 className="sub">Paiement</h4>
-              <PayPicker value={payment} onChange={setPayment} options={PAYMENTS} />
-            </div>
-            {payment === 'credit' && (
-              <div className="sub-form grid2">
-                <Field label="À payer dans">
-                  <select value={dueDays} onChange={(e) => setDueDays(e.target.value)}>
-                    <option value="7">7 jours</option>
-                    <option value="15">15 jours</option>
-                    <option value="30">30 jours</option>
-                    <option value="60">60 jours</option>
-                  </select>
-                </Field>
-                <Field label="Acompte versé (FCFA)">
-                  <input type="number" inputMode="numeric" min="0" value={deposit} onChange={(e) => setDeposit(e.target.value)} placeholder="0" />
-                </Field>
-              </div>
-            )}
             <label className="check">
               <input type="checkbox" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />
               <span><b>À livrer</b> : suivre cette commande (validée, en livraison, livrée)</span>
             </label>
             {delivery && (
-              <div className="sub-form grid2">
-                <Field label="Zone / quartier">
-                  <input value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Ex. Médina" list="zones-list" />
-                </Field>
-                <Field label="Adresse précise">
-                  <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Ex. Rue 11 x 22" />
-                </Field>
-              </div>
+              <Field label="Zone / quartier de livraison">
+                <input value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Ex. Médina" list="zones-list" />
+              </Field>
             )}
             <datalist id="zones-list">{zones.map((z) => <option key={z} value={z} />)}</datalist>
             <div className="total"><span>Total</span><span>{fmt(total)}</span></div>
             <ErrorText>{err}</ErrorText>
-            <Button variant="primary" block icon="check" busy={busy} onClick={validate}>Valider la vente</Button>
+            <Button variant="primary" block icon="check" onClick={toPayment}>Valider la vente</Button>
           </div>
+          ) : (
+          <div className="cart pay-step">
+            <div className="pay-total">
+              <span>{name.trim() || 'Client'} · {plural(count, 'article', 'articles')}</span>
+              <strong>{fmt(total)}</strong>
+            </div>
+            <h4 className="sub">Comment le client paie-t-il ?</h4>
+            <PayPicker value={payment === 'credit' ? 'credit' : ''} onChange={choosePay} options={PAYMENTS} />
+            {busy && <div className="loading"><span className="spinner dark" /> Enregistrement…</div>}
+            {payment === 'credit' && !busy && (
+              <>
+                <div className="sub-form grid2">
+                  <Field label="À payer dans">
+                    <select value={dueDays} onChange={(e) => setDueDays(e.target.value)}>
+                      <option value="7">7 jours</option>
+                      <option value="15">15 jours</option>
+                      <option value="30">30 jours</option>
+                      <option value="60">60 jours</option>
+                    </select>
+                  </Field>
+                  <Field label="Acompte versé (FCFA)">
+                    <input type="number" inputMode="numeric" min="0" value={deposit} onChange={(e) => setDeposit(e.target.value)} placeholder="0" />
+                  </Field>
+                </div>
+                <Button variant="primary" block icon="check" busy={busy} onClick={() => validate('credit')}>Confirmer la vente à crédit</Button>
+              </>
+            )}
+            <ErrorText>{err}</ErrorText>
+            <button type="button" className="link-btn" onClick={() => { setStep('cart'); setPayment('especes'); setErr(''); }}><Icon name="back" size={15} /> Revenir au panier</button>
+          </div>
+          )}
         </Sheet>,
         document.body,
       )}
