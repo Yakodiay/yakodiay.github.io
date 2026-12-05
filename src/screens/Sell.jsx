@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useShop } from '../lib/store.jsx';
 import { zonesOf } from '../lib/clients.js';
 import { PAYMENTS, errMsg, fmt, plural } from '../lib/format.js';
-import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Thumb, confetti, useToast } from '../components/ui.jsx';
+import { Button, ErrorText, Field, Icon, PayPicker, Sheet, Thumb, confetti, useToast } from '../components/ui.jsx';
+import { Shortcut } from '../components/Illus.jsx';
 import { Scanner } from '../components/Scanner.jsx';
 import { DictateButton } from '../components/Voice.jsx';
 
-export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked }) {
+const FILTERS = [
+  { id: 'all', label: 'Tous' },
+  { id: 'new', label: 'Nouveautés' },
+  { id: 'stock', label: 'En stock' },
+  { id: 'low', label: 'Petit stock' },
+];
+
+export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked, go }) {
   const { products, staff, pending, customers, actions } = useShop();
   const toast = useToast();
   const [name, setName] = useState('');
@@ -26,6 +35,8 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   const [address, setAddress] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const [checkout, setCheckout] = useState(false);
 
   useEffect(() => {
     if (prefill) {
@@ -37,15 +48,6 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
 
   const team = staff.filter((m) => m.active);
   const zones = useMemo(() => zonesOf(customers), [customers]);
-  // La barre « Voir le panier » se cache quand le panier est déjà à l'écran
-  const [cartSeen, setCartSeen] = useState(false);
-  useEffect(() => {
-    const el = document.querySelector('.cart');
-    if (!el || !window.IntersectionObserver) return undefined;
-    const io = new IntersectionObserver(([e]) => setCartSeen(e.isIntersecting), { threshold: 0.15 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
   const seller = team.find((m) => m.id === sellerId);
   const isUnlocked = seller && unlocked === seller.id;
 
@@ -57,7 +59,13 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   }, [pending]);
   const available = (p) => (p.stock == null ? Infinity : p.stock - (reserved[p.id] || 0) - (cart[p.id] || 0));
 
-  const list = products.filter((p) => !search.trim() || p.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const isNew = (p) => p.created_at && Date.now() - Date.parse(p.created_at) < 7 * 86400000;
+  const list = products
+    .filter((p) => !search.trim() || p.name.toLowerCase().includes(search.trim().toLowerCase()) || (p.barcode || '') === search.trim())
+    .filter((p) => filter === 'all' ? true
+      : filter === 'new' ? isNew(p)
+      : filter === 'stock' ? available(p) > 0
+      : p.stock != null && available(p) > 0 && available(p) <= p.low_stock);
   const lines = Object.keys(cart)
     .map((id) => {
       const p = products.find((x) => x.id === id);
@@ -166,6 +174,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       setZone('');
       setAddress('');
       setScanMsg('');
+      setCheckout(false);
       openReceipt(sale);
       toast(sale.pending ? 'Vente gardée sur le téléphone (hors ligne)' : 'Vente enregistrée');
     } catch (e) {
@@ -175,163 +184,181 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
     setBusy(false);
   }
 
+  function onSearch(e) {
+    e.preventDefault();
+    const v = search.trim();
+    if (/^\d{4,}$/.test(v) && products.some((p) => p.barcode === v)) {
+      addByCode(v);
+      setSearch('');
+    }
+  }
   return (
-    <div className={'stack-lg' + (lines.length ? ' with-cartbar' : '')}>
-      <Card title="Cliente" icon="user" tone="violet">
-        <div className="frow">
-          <label className="lf">
-            <span>Nom de la cliente</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Awa Diop" autoComplete="off" />
-          </label>
-          <DictateButton label="Dicter le nom" onText={(t) => setName(t.replace(/\.$/, ''))} />
-        </div>
-        <div className="frow">
-          <label className="lf">
-            <span>Numéro WhatsApp</span>
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="Ex. 77 123 45 67" autoComplete="off" />
-          </label>
-          <span />
-        </div>
-        {known.length > 0 && (
-          <div className="chips">
-            {known.map((c) => (
-              <button key={c.id} className="chip" onClick={() => { setName(c.name); setPhone(c.phone || ''); setZone(c.zone || ''); setAddress(c.address || ''); }}>
-                <Icon name="users" size={14} /> {c.name}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="frow">
-          <label className="lf">
-            <span>Vendeuse</span>
-            <select value={sellerId} onChange={(e) => { setSellerId(e.target.value); setUnlocked(null); setPin(''); }}>
-              <option value="">{team.length ? 'Choisir…' : 'Non précisé'}</option>
-              {team.map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </select>
-          </label>
-          {isUnlocked
-            ? <button type="button" className="side-icon" onClick={() => { setUnlocked(null); toast('Caisse verrouillée'); }} aria-label="Verrouiller" title="Verrouiller"><Icon name="lock" size={18} /></button>
-            : <span />}
-        </div>
-        {seller && !isUnlocked && (
-          <input type="password" inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-            placeholder={'Code de ' + seller.name + ' (4 chiffres)'} autoComplete="off" />
-        )}
-        {isUnlocked && (
-          <div className="unlocked">
-            <span><Icon name="check" size={16} /> Caisse ouverte pour {seller.name}</span>
-          </div>
-        )}
-      </Card>
-
-      <Card className="compact">
-        <form className="frow scanbar" onSubmit={(e) => { e.preventDefault(); if (code.trim()) { addByCode(code); setCode(''); } }}>
-          <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" placeholder="Code-barres" autoComplete="off" aria-label="Code-barres" />
-          {code.trim()
-            ? <button type="submit" className="side-icon accent" aria-label="Ajouter ce code"><Icon name="plus" size={20} /></button>
-            : <button type="button" className="side-icon accent" onClick={() => { setErr(''); setScan(!scan); }} aria-label="Scanner un code-barres"><Icon name="scan" size={20} /></button>}
-        </form>
-        {scan && <Scanner onCode={addByCode} onClose={() => setScan(false)} />}
-        {scanMsg && <div className="okmsg small">{scanMsg}</div>}
-        <div className="frow">
-          <div className="search">
-            <Icon name="search" size={18} />
-            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un produit" aria-label="Rechercher un produit" />
-          </div>
+    <div className="home">
+      <form className="topsearch" onSubmit={onSearch} role="search">
+        <div className="search-pill">
+          <Icon name="search" size={20} />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Que cherchez-vous ?" aria-label="Rechercher un produit" />
           <DictateButton label="Dicter le produit" onText={(t) => setSearch(t.replace(/\.$/, ''))} />
         </div>
-      </Card>
+        <button type="button" className="round-btn accent" onClick={() => { setErr(''); setScan(!scan); }} aria-label="Scanner un code-barres"><Icon name="scan" size={20} /></button>
+      </form>
+      {scan && <Scanner onCode={addByCode} onClose={() => setScan(false)} />}
+      {scanMsg && <div className="okmsg small">{scanMsg}</div>}
+      {!checkout && <ErrorText>{err}</ErrorText>}
 
-      <Card title="Produits" icon="tag" tone="cyan" right={<span className="muted">{plural(list.length, 'produit', 'produits')}</span>}>
-        {!list.length ? (
-          <Empty>{products.length ? 'Aucun produit ne correspond.' : 'Ajoutez vos produits dans l\'onglet Produits.'}</Empty>
-        ) : (
-          <div className="pgrid">
-            {list.map((p) => {
-              const left = available(p);
-              const out = left <= 0;
-              const low = !out && p.stock != null && left <= p.low_stock;
-              const n = cart[p.id] || 0;
-              return (
-                <button key={p.id} className={'ptile' + (n ? ' in' : '') + (out ? ' out' : low ? ' low' : '')} disabled={out} onClick={() => add(p)}>
-                  {n > 0 && <span className="badge">{n}</span>}
-                  <Thumb name={p.name} photo={p.photo} size={44} />
-                  <span className="pn">{p.name}</span>
-                  <span className="pp">{fmt(p.price)}</span>
-                  <span className="ps">{p.stock == null ? 'Stock illimité' : out ? 'Rupture' : 'Stock : ' + left}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </Card>
 
-      <Card title="Panier" icon="cart" tone="blue" right={<span className="muted">{plural(count, 'article', 'articles')}</span>} className="cart">
-        {!lines.length ? (
-          <Empty>Touchez un produit pour l'ajouter au panier.</Empty>
-        ) : (
-          lines.map((l) => (
-            <div className="row" key={l.product_id}>
-              <div className="grow">
-                <div>{l.name}</div>
-                <div className="muted small">{fmt(l.unit_price)}</div>
-              </div>
-              <div className="qty">
-                <button onClick={() => dec(l.product_id)} aria-label="Retirer un"><Icon name="minus" size={16} /></button>
-                <span>{l.qty}</span>
-                <button onClick={() => add(products.find((p) => p.id === l.product_id))} aria-label="Ajouter un"><Icon name="plus" size={16} /></button>
-              </div>
-              <button className="rm" onClick={() => remove(l.product_id)}>Retirer</button>
-            </div>
-          ))
-        )}
-        <div className="pay">
-          <span className="field-label">Paiement</span>
-          <PayPicker value={payment} onChange={setPayment} options={PAYMENTS} />
+      <div className="section-head">
+        <h3>{search.trim() ? 'Résultats' : 'Tous les produits'}</h3>
+        <span className="muted">{plural(list.length, 'produit', 'produits')}</span>
+      </div>
+      <div className="filter-tabs" role="tablist">
+        {FILTERS.map((f) => (
+          <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className={filter === f.id ? 'on' : ''} onClick={() => setFilter(f.id)}>{f.label}</button>
+        ))}
+      </div>
+
+      {!products.length ? (
+        <div className="empty-art">
+          <Shortcut name="box" />
+          <strong>Ajoute ton premier produit</strong>
+          <span>Tes articles apparaîtront ici, prêts à être vendus en un geste.</span>
+          <Button variant="primary" icon="plus" onClick={() => go('products')}>Ajouter un produit</Button>
         </div>
-        {payment === 'credit' && (
-          <div className="sub-form grid2">
-            <Field label="À payer dans">
-              <select value={dueDays} onChange={(e) => setDueDays(e.target.value)}>
-                <option value="7">7 jours</option>
-                <option value="15">15 jours</option>
-                <option value="30">30 jours</option>
-                <option value="60">60 jours</option>
-              </select>
-            </Field>
-            <Field label="Acompte versé (FCFA)">
-              <input type="number" inputMode="numeric" min="0" value={deposit} onChange={(e) => setDeposit(e.target.value)} placeholder="0" />
-            </Field>
-          </div>
-        )}
-        <label className="check">
-          <input type="checkbox" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />
-          <span><b>À livrer</b> : suivre cette commande (validée, en livraison, livrée)</span>
-        </label>
-        {delivery && (
-          <div className="sub-form grid2">
-            <Field label="Zone / quartier">
-              <input value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Ex. Médina" list="zones-list" />
-            </Field>
-            <Field label="Adresse précise">
-              <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Ex. Rue 11 x 22" />
-            </Field>
-          </div>
-        )}
-        <datalist id="zones-list">{zones.map((z) => <option key={z} value={z} />)}</datalist>
-        <div className="total"><span>Total</span><span>{fmt(total)}</span></div>
-        <ErrorText>{err}</ErrorText>
-        <Button variant="primary" block icon="check" busy={busy} onClick={validate}>Valider la vente</Button>
-      </Card>
+      ) : !list.length ? (
+        <div className="empty-art small"><span>Aucun produit ne correspond.</span></div>
+      ) : (
+        <div className="pgrid shop">
+          {list.map((p) => {
+            const left = available(p);
+            const out = left <= 0;
+            const low = !out && p.stock != null && left <= p.low_stock;
+            const n = cart[p.id] || 0;
+            return (
+              <button key={p.id} className={'ptile' + (n ? ' in' : '') + (out ? ' out' : low ? ' low' : '')} disabled={out} onClick={() => add(p)}>
+                {isNew(p) && <span className="ribbon">Nouveau</span>}
+                {n > 0 && <span className="badge">{n}</span>}
+                <span className="pimg"><Thumb name={p.name} photo={p.photo} size={84} /></span>
+                <span className="pn">{p.name}</span>
+                <span className="pp">{fmt(p.price)}</span>
+                <span className="ps">{p.stock == null ? 'Stock illimité' : out ? 'Rupture' : 'Stock : ' + left}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {lines.length > 0 && !cartSeen && (
-        <button className="cartbar" onClick={() => document.querySelector('.cart').scrollIntoView({ behavior: 'smooth' })}>
-          <span>{plural(count, 'article', 'articles')}</span>
-          <strong>{fmt(total)}</strong>
-          <span>Voir le panier</span>
-        </button>
+      {!checkout && createPortal(
+        <button type="button" className={'fab' + (count ? ' has' : '')} onClick={() => setCheckout(true)} aria-label={'Panier : ' + plural(count, 'article', 'articles')}>
+        <Icon name="cart" size={28} />
+        {count > 0 && <b className="fab-count">{count}</b>}
+      </button>,
+        document.body,
+      )}
+
+      {checkout && createPortal(
+        <Sheet title="Panier" onClose={() => setCheckout(false)}>
+          <div className="cart">
+            {!lines.length ? (
+              <div className="empty-art small"><span>Touchez un produit pour l'ajouter au panier.</span></div>
+            ) : (
+              lines.map((l) => (
+                <div className="row" key={l.product_id}>
+                  <div className="grow">
+                    <div>{l.name}</div>
+                    <div className="muted small">{fmt(l.unit_price)}</div>
+                  </div>
+                  <div className="qty">
+                    <button onClick={() => dec(l.product_id)} aria-label="Retirer un"><Icon name="minus" size={16} /></button>
+                    <span>{l.qty}</span>
+                    <button onClick={() => add(products.find((p) => p.id === l.product_id))} aria-label="Ajouter un"><Icon name="plus" size={16} /></button>
+                  </div>
+                  <button className="rm" onClick={() => remove(l.product_id)} aria-label="Retirer"><Icon name="trash" size={16} /></button>
+                </div>
+              ))
+            )}
+
+            <h4 className="sub">Cliente</h4>
+            <div className="frow">
+              <label className="lf">
+                <span>Nom de la cliente</span>
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Awa Diop" autoComplete="off" />
+              </label>
+              <DictateButton label="Dicter le nom" onText={(t) => setName(t.replace(/\.$/, ''))} />
+            </div>
+            <div className="frow">
+              <label className="lf">
+                <span>Numéro WhatsApp</span>
+                <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="Ex. 77 123 45 67" autoComplete="off" />
+              </label>
+              <span />
+            </div>
+            {known.length > 0 && (
+              <div className="chips">
+                {known.map((c) => (
+                  <button key={c.id} className="chip" onClick={() => { setName(c.name); setPhone(c.phone || ''); setZone(c.zone || ''); setAddress(c.address || ''); }}>
+                    <Icon name="users" size={14} /> {c.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="frow">
+              <label className="lf">
+                <span>Vendeuse</span>
+                <select value={sellerId} onChange={(e) => { setSellerId(e.target.value); setUnlocked(null); setPin(''); }}>
+                  <option value="">{team.length ? 'Choisir…' : 'Non précisé'}</option>
+                  {team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+              </label>
+              {isUnlocked
+                ? <button type="button" className="side-icon" onClick={() => { setUnlocked(null); toast('Caisse verrouillée'); }} aria-label="Verrouiller" title="Verrouiller"><Icon name="lock" size={18} /></button>
+                : <span />}
+            </div>
+            {seller && !isUnlocked && (
+              <input type="password" inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                placeholder={'Code de ' + seller.name + ' (4 chiffres)'} autoComplete="off" />
+            )}
+            {isUnlocked && <div className="unlocked"><span><Icon name="check" size={16} /> Caisse ouverte pour {seller.name}</span></div>}
+
+            <div className="pay">
+              <h4 className="sub">Paiement</h4>
+              <PayPicker value={payment} onChange={setPayment} options={PAYMENTS} />
+            </div>
+            {payment === 'credit' && (
+              <div className="sub-form grid2">
+                <Field label="À payer dans">
+                  <select value={dueDays} onChange={(e) => setDueDays(e.target.value)}>
+                    <option value="7">7 jours</option>
+                    <option value="15">15 jours</option>
+                    <option value="30">30 jours</option>
+                    <option value="60">60 jours</option>
+                  </select>
+                </Field>
+                <Field label="Acompte versé (FCFA)">
+                  <input type="number" inputMode="numeric" min="0" value={deposit} onChange={(e) => setDeposit(e.target.value)} placeholder="0" />
+                </Field>
+              </div>
+            )}
+            <label className="check">
+              <input type="checkbox" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />
+              <span><b>À livrer</b> : suivre cette commande (validée, en livraison, livrée)</span>
+            </label>
+            {delivery && (
+              <div className="sub-form grid2">
+                <Field label="Zone / quartier">
+                  <input value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Ex. Médina" list="zones-list" />
+                </Field>
+                <Field label="Adresse précise">
+                  <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Ex. Rue 11 x 22" />
+                </Field>
+              </div>
+            )}
+            <datalist id="zones-list">{zones.map((z) => <option key={z} value={z} />)}</datalist>
+            <div className="total"><span>Total</span><span>{fmt(total)}</span></div>
+            <ErrorText>{err}</ErrorText>
+            <Button variant="primary" block icon="check" busy={busy} onClick={validate}>Valider la vente</Button>
+          </div>
+        </Sheet>,
+        document.body,
       )}
     </div>
   );

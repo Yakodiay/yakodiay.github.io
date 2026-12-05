@@ -4,6 +4,9 @@ import { ShopProvider } from './lib/store.jsx';
 import { ToastProvider, useToast } from './components/ui.jsx';
 import { Login, NewPasswordSheet } from './screens/Login.jsx';
 import { Shell } from './screens/Shell.jsx';
+import { Vitrine } from './screens/Vitrine.jsx';
+
+const VITRINE = new URLSearchParams(window.location.search).get('b');
 
 function Recovery({ onDone }) {
   const toast = useToast();
@@ -11,6 +14,11 @@ function Recovery({ onDone }) {
 }
 
 export default function App() {
+  if (VITRINE) return <ToastProvider><Vitrine slug={VITRINE} /></ToastProvider>;
+  return <ShopApp />;
+}
+
+function ShopApp() {
   const [session, setSession] = useState(undefined);
   const [recovery, setRecovery] = useState(false);
 

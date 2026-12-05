@@ -26,6 +26,78 @@ const SYNC = {
   error: { label: 'Erreur de synchronisation', cls: 'bad' },
 };
 
+function slugify(s) {
+  return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+}
+
+function VitrineSettings() {
+  const { shop, actions } = useShop();
+  const toast = useToast();
+  const [on, setOn] = useState(!!(shop && shop.vitrine));
+  const [slug, setSlug] = useState((shop && shop.slug) || slugify(shop && shop.company));
+  const [message, setMessage] = useState((shop && shop.vitrine_message) || '');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const link = window.location.origin + window.location.pathname + '?b=' + slug;
+  const saved = shop && shop.vitrine && shop.slug === slug;
+
+  async function save() {
+    const s = slugify(slug);
+    setSlug(s);
+    if (on && s.length < 3) return setErr('Le lien doit contenir au moins 3 lettres ou chiffres.');
+    setBusy(true);
+    setErr('');
+    try {
+      await actions.updateShop({ vitrine: on, slug: s || null, vitrine_message: message.trim().slice(0, 300) });
+      toast(on ? 'Vitrine en ligne' : 'Vitrine fermée');
+    } catch (e) {
+      const m = errMsg(e);
+      setErr(/duplicate|unique|slug_uniq/i.test(m) ? 'Ce lien est déjà pris par une autre boutique. Choisissez-en un autre.'
+        : /column|schema cache/i.test(m) ? "La vitrine n'est pas encore activée sur le serveur (mise à jour SQL à faire)." : m);
+    }
+    setBusy(false);
+  }
+  async function share() {
+    const text = 'Découvrez ' + ((shop && shop.company) || 'ma boutique') + ' : ' + link;
+    if (navigator.share) {
+      try { await navigator.share({ title: (shop && shop.company) || 'Yakodiay', text, url: link }); return; } catch { /* annulé */ }
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('Lien copié');
+    } catch {
+      window.prompt('Copiez ce lien :', link);
+    }
+  }
+  return (
+    <>
+      <h4 className="sub">Ma vitrine en ligne</h4>
+      <p className="muted small">Une page publique à partager (WhatsApp, Instagram, TikTok) : vos clientes voient vos produits et vous envoient leur commande sur WhatsApp. Elles ne voient ni vos ventes, ni vos clientes, ni vos stocks exacts.</p>
+      <label className="check">
+        <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />
+        <span><b>Ouvrir ma vitrine</b> au public</span>
+      </label>
+      <Field label="Adresse de la vitrine">
+        <div className="slug-input"><span>?b=</span><input value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} placeholder="ma-boutique" /></div>
+      </Field>
+      <Field label="Message d'accueil (affiché en haut de la vitrine)">
+        <textarea rows={2} maxLength={300} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Ex. Nouvelle collection disponible ! Livraison partout à Dakar." />
+      </Field>
+      <ErrorText>{err}</ErrorText>
+      <Button variant="primary" block icon="store" busy={busy} onClick={save}>Enregistrer la vitrine</Button>
+      {saved && (
+        <div className="vitrine-link">
+          <span data-notr>{link}</span>
+          <div className="grid2">
+            <Button icon="link" onClick={share}>Partager</Button>
+            <a className="btn" href={link} target="_blank" rel="noopener noreferrer"><Icon name="store" size={18} /> Voir</a>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function Settings({ onClose }) {
   const { shop, sales, products, customers, actions } = useShop();
   const toast = useToast();
@@ -89,6 +161,8 @@ function Settings({ onClose }) {
       <ErrorText>{err}</ErrorText>
       <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer</Button>
 
+      <VitrineSettings />
+
       <h4 className="sub">Contacts des clientes</h4>
       <Button block icon="contact" onClick={async () => {
         const n = await saveContacts(customers, shop && shop.company);
@@ -124,6 +198,7 @@ export function Shell() {
   const [receipt, setReceipt] = useState(null);
   const [prefill, setPrefill] = useState(null);
   const [unlocked, setUnlocked] = useState(null); // vendeuse déverrouillée sur ce téléphone
+  const [intent, setIntent] = useState(null); // ouverture directe d'une vue (ex. Commandes)
 
   useEffect(() => {
     const t = setInterval(() => setClock(fmtTime(Date.now())), 20000);
@@ -137,6 +212,8 @@ export function Shell() {
   const shared = {
     openReceipt: setReceipt,
     goSell: (p) => { setPrefill(p); setTab('sale'); },
+    go: (t, i) => { setIntent(i || null); setTab(t); },
+    openSettings: () => setSettings(true),
     unlocked,
     setUnlocked,
   };
@@ -167,7 +244,7 @@ export function Shell() {
           <>
             {tab === 'sale' && <Sell {...shared} prefill={prefill} clearPrefill={() => setPrefill(null)} />}
             {tab === 'sales' && <Summary {...shared} />}
-            {tab === 'clients' && <Clients {...shared} />}
+            {tab === 'clients' && <Clients {...shared} intent={intent} />}
             {tab === 'products' && <Products {...shared} />}
             {tab === 'admin' && isAdmin && <Admin />}
           </>
@@ -176,7 +253,7 @@ export function Shell() {
 
       <nav className="tabs" aria-label="Navigation principale" style={{ gridTemplateColumns: 'repeat(' + tabs.length + ', 1fr)' }}>
         {tabs.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
+          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => { setIntent(null); setTab(t.id); }} aria-current={tab === t.id ? 'page' : undefined}>
             <Icon name={t.icon} size={22} />
             <span>{t.label}</span>
             {t.id === 'clients' && badge > 0 && <b className="badge" aria-label={badge + ' alertes'}>{badge > 99 ? '99+' : badge}</b>}

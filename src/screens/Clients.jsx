@@ -413,12 +413,12 @@ export function useClientAlerts() {
   }, [customers, prospects, sales, shop]);
 }
 
-export function Clients({ openReceipt, goSell }) {
+export function Clients({ openReceipt, goSell, intent }) {
   const { customers, prospects, shop } = useShop();
   const alerts = useClientAlerts();
-  const [view, setView] = useState('clients');
+  const [view, setView] = useState((intent && intent.view) || 'clients');
   const [q, setQ] = useState('');
-  const [filter, setFilter] = useState('toutes');
+  const [filter, setFilter] = useState((intent && intent.filter) || 'toutes');
   const [zone, setZone] = useState('');
   const [selected, setSelected] = useState(null);
   const [selProspect, setSelProspect] = useState(null);
