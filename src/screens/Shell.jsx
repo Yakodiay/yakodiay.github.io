@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { sb } from '../lib/supabase.js';
-import { DEFAULT_MESSAGES, errMsg, fmt, fmtIso, fmtTime, messageTemplate, waLink } from '../lib/format.js';
+import { DEFAULT_MESSAGES, errMsg, fmt, fmtIso, fmtTime, messageTemplate, plural, waLink } from '../lib/format.js';
 import { exportProducts, exportSales } from '../lib/exports.js';
 import { saveContacts } from '../lib/contacts.js';
-import { FREE_PRODUCTS, FREE_STAFF, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPro, promoPrice } from '../lib/plans.js';
+import { PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoPrice } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
@@ -33,6 +33,7 @@ function slugify(s) {
 
 function VitrineSettings() {
   const { shop, actions } = useShop();
+  const premium = isPremium(shop);
   const toast = useToast();
   const [on, setOn] = useState(!!(shop && shop.vitrine));
   const [slug, setSlug] = useState((shop && shop.slug) || slugify(shop && shop.company));
@@ -73,6 +74,9 @@ function VitrineSettings() {
   return (
     <>
       <h4 className="sub">Ma vitrine en ligne</h4>
+      {!premium && (
+        <p className="premium-note"><Icon name="lock" size={16} /><span>La vitrine publique est incluse dans l'abonnement <b>Premium</b> ({fmt(PREMIUM_PRICE)} par mois). Sans Premium, elle reste fermée au public.</span></p>
+      )}
       <p className="muted small">Une page publique à partager (WhatsApp, Instagram, TikTok) : vos clients voient vos produits et vous envoient leur commande sur WhatsApp. Elles ne voient ni vos ventes, ni vos clients, ni vos stocks exacts.</p>
       <label className="check">
         <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />
@@ -169,45 +173,68 @@ function AccountSettings() {
 }
 
 function PlanCard() {
-  const { shop, products } = useShop();
-  const pro = isPro(shop);
+  const { shop } = useShop();
+  const info = planInfo(shop);
   const [code, setCode] = useState('');
   const promo = promoPrice(code);
-  const price = promo || PRO_PRICE;
-  const msg = 'Bonjour, je souhaite passer au forfait Pro Yakodiay (' + fmt(price) + ' par mois'
-    + (promo ? ', code promo ' + code.trim().toUpperCase() : '') + '). Boutique : ' + ((shop && shop.company) || '') + '.';
+  const proPrice = promo || PRO_PRICE;
+  const ask = (name, price) => 'Bonjour, je souhaite l\'abonnement ' + name + ' Yakodiay (' + fmt(price) + ' par mois'
+    + (name === 'Pro' && promo ? ', code promo ' + code.trim().toUpperCase() : '') + '). Boutique : ' + ((shop && shop.company) || '') + '.';
+  const link = (name, price) => (PRO_WHATSAPP
+    ? waLink(PRO_WHATSAPP, ask(name, price))
+    : 'mailto:' + PRO_EMAIL + '?subject=' + encodeURIComponent('Abonnement ' + name) + '&body=' + encodeURIComponent(ask(name, price)));
+  const status = !info.active
+    ? (info.plan === 'trial' ? 'Votre essai gratuit est terminé' : 'Votre abonnement est terminé')
+    : info.plan === 'trial'
+      ? 'Essai gratuit : ' + plural(info.daysLeft, 'jour restant', 'jours restants')
+      : 'Abonnement ' + info.label + (info.until ? " jusqu'au " + fmtIso(info.until) : '');
   return (
-    <div className={'plan-card' + (pro ? ' pro' : '')}>
+    <div className={'plan-card' + (info.active ? '' : ' expired')}>
       <div className="plan-head">
-        <span className="plan-badge">{pro ? 'PRO' : 'GRATUIT'}</span>
-        {pro
-          ? <span>Forfait Pro{shop.plan_until ? ' jusqu\'au ' + fmtIso(shop.plan_until) : ''}</span>
-          : <span>{products.length} / {FREE_PRODUCTS} produits utilisés</span>}
+        <span className={'plan-badge ' + info.plan}>{info.plan === 'trial' ? 'ESSAI' : info.label.toUpperCase()}</span>
+        <span>{status}</span>
       </div>
-      {!pro && (
-        <>
-          <ul className="plan-list">
-            <li><Icon name="check" size={16} /> Produits illimités (au lieu de {FREE_PRODUCTS})</li>
-            <li><Icon name="check" size={16} /> Toute l'équipe (au lieu de {FREE_STAFF} vendeuse)</li>
-            <li><Icon name="check" size={16} /> Exports Excel des ventes et du stock</li>
-            <li><Icon name="check" size={16} /> Vitrine sans la mention Yakodiay</li>
-          </ul>
-          <div className="plan-price">
-            {promo && <s>{fmt(PRO_PRICE)}</s>}
-            <strong>{fmt(price)}</strong><span>par mois</span>
-          </div>
-          <div className="promo-row">
-            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code promo" aria-label="Code promo" autoCapitalize="characters" />
-            {code.trim() && (promo ? <span className="ok b">Code appliqué ✓</span> : <span className="muted small">Code inconnu</span>)}
-          </div>
-          {PRO_WHATSAPP ? (
-            <a className="btn primary block" href={waLink(PRO_WHATSAPP, msg)} target="_blank" rel="noopener noreferrer"><Icon name="star" size={18} /> Passer au Pro</a>
-          ) : (
-            <a className="btn primary block" href={'mailto:' + PRO_EMAIL + '?subject=' + encodeURIComponent('Passer au forfait Pro') + '&body=' + encodeURIComponent(msg)}><Icon name="star" size={18} /> Passer au Pro</a>
-          )}
-          <p className="muted small center">Paiement par Wave ou Orange Money. Le Pro est activé dès réception du paiement.</p>
-        </>
-      )}
+      <div className={'plan-box' + (info.plan === 'pro' && info.active ? ' current' : '')}>
+        <div className="plan-name"><Icon name="star" size={18} /> Pro</div>
+        <ul className="plan-list">
+          <li><Icon name="check" size={16} /> Ventes, produits et clients illimités</li>
+          <li><Icon name="check" size={16} /> Toute l'équipe</li>
+          <li><Icon name="check" size={16} /> Exports Excel des ventes et du stock</li>
+        </ul>
+        <div className="plan-price">
+          {promo && <s>{fmt(PRO_PRICE)}</s>}
+          <strong>{fmt(proPrice)}</strong><span>par mois</span>
+        </div>
+        <div className="promo-row">
+          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code promo" aria-label="Code promo" autoCapitalize="characters" />
+          {code.trim() && (promo ? <span className="ok b">Code appliqué ✓</span> : <span className="muted small">Code inconnu</span>)}
+        </div>
+        <a className="btn primary block" href={link('Pro', proPrice)} target="_blank" rel="noopener noreferrer"><Icon name="star" size={18} /> Choisir Pro</a>
+      </div>
+      <div className={'plan-box premium' + (info.plan === 'premium' && info.active ? ' current' : '')}>
+        <div className="plan-name"><Icon name="store" size={18} /> Premium</div>
+        <ul className="plan-list">
+          <li><Icon name="check" size={16} /> Tout le forfait Pro</li>
+          <li><Icon name="check" size={16} /> Votre boutique visible en public : vitrine en ligne avec commandes WhatsApp</li>
+        </ul>
+        <div className="plan-price"><strong>{fmt(PREMIUM_PRICE)}</strong><span>par mois</span></div>
+        <a className="btn primary block" href={link('Premium', PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer"><Icon name="store" size={18} /> Choisir Premium</a>
+      </div>
+      <p className="muted small center">Paiement par Wave ou Orange Money. L'abonnement est activé dès réception du paiement. Vos données restent toujours enregistrées.</p>
+    </div>
+  );
+}
+
+// Essai ou abonnement terminé : on garde les données, mais on ne peut plus vendre
+function Paywall({ onSettings }) {
+  const info = planInfo(useShop().shop);
+  return (
+    <div className="paywall">
+      <div className="paywall-icon"><Icon name="lock" size={30} /></div>
+      <h2>{info.plan === 'trial' ? 'Votre essai gratuit de 7 jours est terminé' : 'Votre abonnement est terminé'}</h2>
+      <p className="muted">Choisissez un abonnement pour continuer à vendre. Toutes vos ventes, vos produits et vos clients sont gardés.</p>
+      <PlanCard />
+      <Button block icon="settings" onClick={onSettings}>Réglages</Button>
     </div>
   );
 }
@@ -243,7 +270,7 @@ function Settings({ onClose }) {
   }
   return (
     <Sheet title="Réglages" onClose={onClose}>
-      <h4 className="sub">Mon forfait</h4>
+      <h4 className="sub">Mon abonnement</h4>
       <PlanCard />
 
       <h4 className="sub">Langue</h4>
@@ -289,8 +316,8 @@ function Settings({ onClose }) {
 
       <h4 className="sub">Exporter vers Excel</h4>
       <div className="grid2">
-        <Button icon={isPro(shop) ? 'download' : 'lock'} onClick={() => (isPro(shop) ? exportSales(sales, 6) : toast('Les exports Excel sont inclus dans le forfait Pro'))}>Ventes (6 mois)</Button>
-        <Button icon={isPro(shop) ? 'download' : 'lock'} onClick={() => (isPro(shop) ? exportProducts(products) : toast('Les exports Excel sont inclus dans le forfait Pro'))}>Stock</Button>
+        <Button icon="download" onClick={() => exportSales(sales, 6)}>Ventes (6 mois)</Button>
+        <Button icon="download" onClick={() => exportProducts(products)}>Stock</Button>
       </div>
 
       <h4 className="sub">Compte</h4>
@@ -307,6 +334,7 @@ function Settings({ onClose }) {
 
 export function Shell() {
   const { shop, sync, loaded, pending, isAdmin } = useShop();
+  const plan = planInfo(shop);
   const tabs = isAdmin ? [...TABS, { id: 'admin', label: 'Admin', icon: 'shield' }] : TABS;
   const alerts = useClientAlerts();
   const badge = alerts.late + alerts.inactive + alerts.prospects + alerts.toDeliver;
@@ -355,9 +383,16 @@ export function Shell() {
         </div>
       </header>
 
+      {loaded && !isAdmin && plan.active && plan.plan === 'trial' && plan.daysLeft <= 3 && (
+        <button className="trial-banner" onClick={() => setSettings(true)}>
+          <Icon name="clock" size={16} /> Essai gratuit : {plural(plan.daysLeft, 'jour restant', 'jours restants')} · Choisir un abonnement
+        </button>
+      )}
       <main className="screen" key={tab}>
         {!loaded ? (
           <div className="loading"><span className="spinner dark" /> Chargement de votre boutique…</div>
+        ) : !plan.active && !isAdmin ? (
+          <Paywall onSettings={() => setSettings(true)} />
         ) : (
           <>
             {tab === 'sale' && <Sell {...shared} prefill={prefill} clearPrefill={() => setPrefill(null)} />}
@@ -369,7 +404,7 @@ export function Shell() {
         )}
       </main>
 
-      <nav className="tabs" aria-label="Navigation principale" style={{ gridTemplateColumns: 'repeat(' + tabs.length + ', 1fr)' }}>
+      {(plan.active || isAdmin || !loaded) && <nav className="tabs" aria-label="Navigation principale" style={{ gridTemplateColumns: 'repeat(' + tabs.length + ', 1fr)' }}>
         {tabs.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => { setIntent(null); setTab(t.id); }} aria-current={tab === t.id ? 'page' : undefined}>
             <Icon name={t.icon} size={22} />
@@ -377,7 +412,7 @@ export function Shell() {
             {t.id === 'clients' && badge > 0 && <b className="badge" aria-label={badge + ' alertes'}>{badge > 99 ? '99+' : badge}</b>}
           </button>
         ))}
-      </nav>
+      </nav>}
 
       {settings && <Settings onClose={() => setSettings(false)} />}
       {receipt && <ReceiptSheet sale={receipt} onClose={() => setReceipt(null)} />}

@@ -1,15 +1,27 @@
-// Forfaits Yakodiay
-export const FREE_PRODUCTS = 30;
-export const FREE_STAFF = 1;
+// Abonnements Yakodiay : pas de forfait gratuit.
+// 7 jours d'essai (tout inclus), puis Pro ou Premium.
+export const TRIAL_DAYS = 7;
 export const PRO_PRICE = 5000; // FCFA par mois
-// Codes promo : prix mensuel réduit
+export const PREMIUM_PRICE = 10000; // FCFA par mois : Pro + vitrine publique
+// Codes promo (forfait Pro) : prix mensuel réduit
 export const PROMO_CODES = { DEBBO2027: 3500 };
 export const promoPrice = (code) => PROMO_CODES[String(code || '').trim().toUpperCase()] || null;
-// Numéro WhatsApp qui reçoit les demandes de passage au Pro (à remplir, ex. '221770000000')
-export const PRO_WHATSAPP = '221773303522';
+// Numéro WhatsApp qui reçoit les demandes d'abonnement
+export const PRO_WHATSAPP = '221782294801';
 export const PRO_EMAIL = 'conseil@madeyla.com';
 
-export function isPro(shop) {
-  if (!shop || shop.plan !== 'pro') return false;
-  return !shop.plan_until || shop.plan_until >= new Date().toISOString().slice(0, 10);
+const today = () => new Date().toISOString().slice(0, 10);
+
+// Où en est l'abonnement de la boutique
+export function planInfo(shop) {
+  const plan = (shop && shop.plan) || 'trial';
+  const until = (shop && shop.plan_until) || null;
+  const active = !shop || !until || until >= today();
+  const daysLeft = until ? Math.max(0, Math.round((new Date(until + 'T00:00:00Z') - new Date(today() + 'T00:00:00Z')) / 86400000) + 1) : null;
+  const label = plan === 'premium' ? 'Premium' : plan === 'pro' ? 'Pro' : 'Essai gratuit';
+  return { plan, until, active, daysLeft, label, premium: active && (plan === 'premium' || plan === 'trial') };
 }
+export const isActive = (shop) => planInfo(shop).active;
+export const isPremium = (shop) => planInfo(shop).premium;
+// Gardé pour compatibilité : « Pro » = un abonnement en cours
+export const isPro = isActive;

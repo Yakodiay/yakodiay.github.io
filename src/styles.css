@@ -836,3 +836,38 @@ body::after { background: #2563eb; opacity: .25; }
 .photo-opt:active, .photo-opt:hover { background: #f1efff; }
 .photo-opt svg { color: var(--violet-2); }
 .photo-opt { white-space: nowrap; }
+
+/* ---- Abonnements (essai / Pro / Premium) ---- */
+.plan-box { background: #fff; border: 1.5px solid rgba(124, 58, 237, .18); border-radius: 16px; padding: 14px; margin: 10px 0; display: flex; flex-direction: column; gap: 10px; }
+.plan-box.premium { border-color: rgba(37, 99, 235, .35); background: linear-gradient(135deg, #f8fbff, #f3f0ff); }
+.plan-box.current { box-shadow: 0 0 0 3px rgba(16, 185, 129, .35); }
+.plan-name { display: flex; align-items: center; gap: 8px; font-family: var(--font-title); font-weight: 900; font-style: italic; font-size: 18px; color: var(--violet-2); }
+.plan-box .plan-list { margin: 0; }
+.plan-badge.trial { background: linear-gradient(135deg, #06b6d4, #2563eb); }
+.plan-badge.premium { background: linear-gradient(135deg, #f97316, #db2777); }
+.plan-card.expired { border-color: rgba(219, 39, 119, .4); }
+.plan-card.expired .plan-head span:last-child { color: #be185d; font-weight: 700; }
+.trial-banner { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 24px); margin: 8px 12px 0; padding: 9px 12px; border: 0; border-radius: 12px; background: linear-gradient(135deg, #fef3c7, #ffedd5); color: #9a3412; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.paywall { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 20px; }
+.paywall h2 { color: #fff; text-align: center; font-family: var(--font-title); font-style: italic; margin: 4px 0 0; }
+.paywall > p { color: rgba(255, 255, 255, .8); text-align: center; margin: 0; }
+.paywall-icon { align-self: center; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #2563eb, #7c3aed); box-shadow: 0 10px 30px rgba(124, 58, 237, .45); }
+.premium-note { display: flex; gap: 8px; align-items: flex-start; background: #fff7ed; color: #9a3412; border-radius: 12px; padding: 10px 12px; font-size: 13px; margin: 0 0 8px; }
+.premium-note svg { flex: none; margin-top: 2px; }
+
+/* ---- Remise et geste commercial ---- */
+.discount-row { display: flex; align-items: center; gap: 10px; background: #f5f3ff; border-radius: 14px; padding: 8px 12px; }
+.discount-row > span { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--violet-2); flex: 1; }
+.discount-row input { width: 110px; text-align: right; font-weight: 700; }
+.discount-row em { font-style: normal; color: var(--muted); font-size: 13px; font-weight: 600; }
+.subtotals { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); padding: 2px 2px 0; }
+.subtotals > div { display: flex; justify-content: space-between; gap: 8px; }
+.subtotals .disc { color: #db2777; font-weight: 600; }
+.pay-disc { display: block; color: #db2777; font-weight: 600; font-size: 12px; }
+.goodwill-form { display: flex; flex-direction: column; gap: 8px; background: #fdf2f8; border-radius: 14px; padding: 12px; }
+
+/* Fiche client : toucher le nom pour le modifier */
+.name-edit { background: none; border: 0; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.name-edit strong { display: inline-flex; align-items: center; gap: 6px; }
+.name-edit strong svg { color: var(--violet-2); opacity: .8; }
+.edit-client { display: flex; flex-direction: column; gap: 4px; background: #f5f3ff; border-radius: 16px; padding: 12px; margin: 6px 0 12px; animation: pop .18s ease-out; }

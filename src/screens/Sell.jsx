@@ -31,6 +31,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   const [payment, setPayment] = useState('especes');
   const [dueDays, setDueDays] = useState('30');
   const [deposit, setDeposit] = useState('');
+  const [discount, setDiscount] = useState('');
   const [delivery, setDelivery] = useState(false);
   const [zone, setZone] = useState('');
   const [address, setAddress] = useState('');
@@ -76,7 +77,10 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       return p && { product_id: id, name: p.name, unit_price: p.price, qty: cart[id], sub: p.price * cart[id] };
     })
     .filter(Boolean);
-  const total = lines.reduce((s, l) => s + l.sub, 0);
+  const subtotal = lines.reduce((s, l) => s + l.sub, 0);
+  const discRaw = Math.max(0, parseInt(discount, 10) || 0);
+  const disc = Math.min(discRaw, subtotal);
+  const total = subtotal - disc;
   const count = lines.reduce((s, l) => s + l.qty, 0);
 
   function add(p) {
@@ -138,6 +142,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
     if (team.length && !seller) return setErr('Choisissez la vendeuse avant de valider.');
     if (seller && !isUnlocked && !/^\d{4}$/.test(pin)) return setErr('Saisissez le code à 4 chiffres de ' + seller.name + '.');
     if (delivery && !zone.trim()) return setErr('Indiquez la zone de livraison.');
+    if (discRaw > subtotal) return setErr('La remise dépasse le montant de la vente.');
     setStep('pay');
   }
   async function choosePay(m) {
@@ -186,6 +191,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       delivery,
       zone: zone.trim(),
       address: address.trim(),
+      discount: disc,
     };
     setBusy(true);
     try {
@@ -196,6 +202,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       setPhone('');
       setPayment('especes');
       setDeposit('');
+      setDiscount('');
       setDelivery(false);
       setZone('');
       setAddress('');
@@ -372,6 +379,17 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
               </Field>
             )}
             <datalist id="zones-list">{zones.map((z) => <option key={z} value={z} />)}</datalist>
+            <div className="discount-row">
+              <span><Icon name="tag" size={18} /> Remise</span>
+              <input type="number" inputMode="numeric" min="0" step="1" value={discount} onChange={(e) => { setDiscount(e.target.value); setErr(''); }} placeholder="0" aria-label="Montant de la remise en FCFA" />
+              <em>FCFA</em>
+            </div>
+            {disc > 0 && (
+              <div className="subtotals">
+                <div><span>Sous-total</span><span>{fmt(subtotal)}</span></div>
+                <div className="disc"><span>Remise</span><span>− {fmt(disc)}</span></div>
+              </div>
+            )}
             <div className="total"><span>Total</span><span>{fmt(total)}</span></div>
             <ErrorText>{err}</ErrorText>
             <Button variant="primary" block icon="check" onClick={toPayment}>Valider la vente</Button>
@@ -381,6 +399,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
             <div className="pay-total">
               <span>{name.trim() || 'Client'} · {plural(count, 'article', 'articles')}</span>
               <strong>{fmt(total)}</strong>
+              {disc > 0 && <small className="pay-disc">Remise de {fmt(disc)} incluse</small>}
             </div>
             <h4 className="sub">Comment le client paie-t-il ?</h4>
             <PayPicker value={payment === 'credit' ? 'credit' : ''} onChange={choosePay} options={PAYMENTS} />

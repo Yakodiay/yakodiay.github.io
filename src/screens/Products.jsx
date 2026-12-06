@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
-import { FREE_PRODUCTS, isPro } from '../lib/plans.js';
 import { errMsg, fmt, fmtDate, fmtTime, imageToDataUrl, plural } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Thumb, useToast } from '../components/ui.jsx';
 import { Scanner } from '../components/Scanner.jsx';
@@ -154,11 +153,6 @@ export function Products() {
           </div>
         </div>
         {scan && <Scanner onCode={onCode} onClose={() => setScan(false)} />}
-        {!isPro(shop) && !editing && (
-          <p className={'muted small' + (products.length >= FREE_PRODUCTS ? ' warn b' : '')}>
-            Forfait Gratuit : {products.length} / {FREE_PRODUCTS} produits{products.length >= FREE_PRODUCTS ? ' · passez au Pro (Réglages) pour en ajouter' : ''}
-          </p>
-        )}
         <ErrorText>{err}</ErrorText>
         <div className="stack">
           <Button variant="primary" block icon={editing ? 'save' : 'plus'} busy={busy} onClick={save}>{editing ? 'Enregistrer' : 'Ajouter le produit'}</Button>

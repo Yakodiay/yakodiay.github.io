@@ -20,6 +20,8 @@ function saleExtras(x = {}) {
     p_delivery: !!x.delivery,
     p_delivery_zone: x.zone || '',
     p_delivery_address: x.address || '',
+    // envoyé seulement s'il y a une remise
+    ...(x.discount > 0 ? { p_discount: Math.round(x.discount) } : {}),
   };
 }
 
@@ -223,7 +225,7 @@ export function ShopProvider({ user, children }) {
         } catch (e) {
           if (!isNetworkError(e)) throw e;
           // Hors ligne : la vente est gardée sur le téléphone et envoyée au retour du réseau
-          const total = items.reduce((s, i) => s + i.unit_price * i.qty, 0);
+          const total = items.reduce((s, i) => s + i.unit_price * i.qty, 0) - (extras.discount || 0);
           const p = {
             pending: true,
             client_ref,
@@ -237,6 +239,7 @@ export function ShopProvider({ user, children }) {
             payment_method: payment,
             status: 'paid',
             total,
+            discount: extras.discount || 0,
             amount_paid: payment === 'credit' ? extras.deposit || 0 : total,
             due_date: payment === 'credit' ? extras.dueDate || null : null,
             delivery_status: extras.delivery ? 'validee' : null,
@@ -255,6 +258,7 @@ export function ShopProvider({ user, children }) {
       },
       retryPending: () => flushPending(),
       cancelSale: (id) => after(() => q(sb.rpc('cancel_sale', { p_sale_id: id }))),
+      addGoodwill: (id, amount, note) => after(() => q(sb.rpc('add_goodwill', { p_sale_id: id, p_amount: amount, p_note: note || '' }))),
       cancelSaleItems: (id, items) => after(() => q(sb.rpc('cancel_sale_items', { p_sale_id: id, p_items: items }))),
       recordPayment: (customerId, amount, method) =>
         after(() => q(sb.rpc('record_payment', { p_customer_id: customerId, p_amount: amount, p_method: method }))),

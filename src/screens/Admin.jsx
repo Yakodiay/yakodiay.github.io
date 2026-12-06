@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { planInfo } from '../lib/plans.js';
 import { sb } from '../lib/supabase.js';
 import { DAY, PAYMENTS, errMsg, fmtTime, fmt, fmtDate, fmtIso, normPhone, plural, prettyPhone, todayIso, waLink } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast } from '../components/ui.jsx';
@@ -21,29 +22,31 @@ function activity(s) {
 }
 
 function PlanAdmin({ shop }) {
-  const [plan, setPlan] = useState({ plan: shop.plan || 'free', plan_until: shop.plan_until || null });
+  const [plan, setPlan] = useState({ plan: shop.plan || 'trial', plan_until: shop.plan_until || null });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const pro = plan.plan === 'pro' && (!plan.plan_until || plan.plan_until >= new Date().toISOString().slice(0, 10));
-  async function set(months) {
-    if (months === 0 && !window.confirm('Repasser ' + (shop.shop_name || 'cette boutique') + ' au forfait Gratuit ?')) return;
+  const info = planInfo(plan);
+  async function set(kind, months) {
+    if (months === 0 && !window.confirm("Arrêter l'abonnement de " + (shop.shop_name || 'cette boutique') + ' ? Elle ne pourra plus vendre.')) return;
     setBusy(true);
     setErr('');
-    const { data, error } = await sb.rpc('admin_set_plan', { p_shop: shop.shop_id, p_months: months });
+    const { data, error } = await sb.rpc('admin_set_plan', { p_shop: shop.shop_id, p_plan: kind, p_months: months });
     if (error) setErr(errMsg(error));
     else setPlan(data);
     setBusy(false);
   }
   return (
-    <div className={'plan-card' + (pro ? ' pro' : '')} style={{ margin: '10px 0' }}>
+    <div className={'plan-card' + (info.active ? '' : ' expired')} style={{ margin: '10px 0' }}>
       <div className="plan-head">
-        <span className="plan-badge">{pro ? 'PRO' : 'GRATUIT'}</span>
-        <span>{pro ? 'Pro' + (plan.plan_until ? " jusqu'au " + fmtIso(plan.plan_until) : '') : 'Forfait Gratuit'}</span>
+        <span className={'plan-badge ' + info.plan}>{info.plan === 'trial' ? 'ESSAI' : info.label.toUpperCase()}</span>
+        <span>{info.active ? info.label + (info.until ? " jusqu'au " + fmtIso(info.until) : '') : info.label + ' terminé'}</span>
       </div>
       <div className="plan-admin">
-        <Button small variant="primary" icon="star" busy={busy} onClick={() => set(1)}>{pro ? '+ 1 mois' : 'Activer Pro 1 mois'}</Button>
-        <Button small icon="star" busy={busy} onClick={() => set(12)}>+ 12 mois</Button>
-        {pro && <Button small variant="danger-ghost" busy={busy} onClick={() => set(0)}>Repasser en Gratuit</Button>}
+        <Button small variant="primary" icon="star" busy={busy} onClick={() => set('pro', 1)}>Pro 1 mois</Button>
+        <Button small icon="star" busy={busy} onClick={() => set('pro', 12)}>Pro 12 mois</Button>
+        <Button small variant="primary" icon="store" busy={busy} onClick={() => set('premium', 1)}>Premium 1 mois</Button>
+        <Button small icon="store" busy={busy} onClick={() => set('premium', 12)}>Premium 12 mois</Button>
+        {info.active && <Button small variant="danger-ghost" busy={busy} onClick={() => set(plan.plan, 0)}>Arrêter</Button>}
       </div>
       <ErrorText>{err}</ErrorText>
     </div>
@@ -147,7 +150,7 @@ function Shops() {
     const plans = await sb.rpc('admin_plans');
     const byId = {};
     (plans.data || []).forEach((p) => { byId[p.shop_id] = p; });
-    setRows((data || []).map((r) => ({ ...r, plan: (byId[r.shop_id] || {}).plan || 'free', plan_until: (byId[r.shop_id] || {}).plan_until || null })));
+    setRows((data || []).map((r) => ({ ...r, plan: (byId[r.shop_id] || {}).plan || 'trial', plan_until: (byId[r.shop_id] || {}).plan_until || null })));
   }, []);
   useEffect(() => {
     load();
@@ -194,7 +197,7 @@ function Shops() {
                   {s.last_sale_at ? ' · dernière vente le ' + fmtDate(s.last_sale_at) : ''}
                 </div>
               </button>
-              {s.plan === 'pro' && <Pill tone="violet">PRO</Pill>}
+              {(() => { const i = planInfo(s); return <Pill tone={!i.active ? 'danger' : s.plan === 'trial' ? 'neutral' : 'violet'}>{!i.active ? 'EXPIRÉ' : s.plan === 'trial' ? 'ESSAI' : i.label.toUpperCase()}</Pill>; })()}
               <Pill tone={a.tone}>{a.label}</Pill>
               <Icon name="chevron" size={18} className="go" />
             </div>

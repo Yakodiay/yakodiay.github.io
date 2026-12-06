@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import {
-  DELIVERY, PAYMENTS, deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, liveItems, liveQty, plural, prettyPhone, receiptNo, todayIso,
+  DELIVERY, PAYMENTS, capFirst, capName, normPhone, deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, liveItems, liveQty, plural, prettyPhone, receiptNo, todayIso,
 } from '../lib/format.js';
 import { customerStats, prospectAlert, remainingOf, zonesOf } from '../lib/clients.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Pill, Segmented, WhatsAppComposer, useToast } from '../components/ui.jsx';
@@ -105,6 +105,72 @@ function CancelSection({ sales }) {
   );
 }
 
+// Geste commercial : baisser le montant d'une vente déjà faite
+function GoodwillSection({ sales }) {
+  const { actions } = useShop();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState(null);
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!sales.length) return null;
+  const sale = sales.find((s) => s.id === sel);
+  async function apply() {
+    const n = parseInt(amount, 10) || 0;
+    setErr('');
+    if (!sale) return setErr('Choisissez une vente.');
+    if (n <= 0) return setErr('Saisissez un montant supérieur à 0.');
+    if (n > sale.total) return setErr('Le geste dépasse le montant de la vente (' + fmt(sale.total) + ').');
+    setBusy(true);
+    try {
+      await actions.addGoodwill(sale.id, n, note.trim());
+      toast('Geste commercial de ' + fmt(n) + ' enregistré');
+      setSel(null);
+      setAmount('');
+      setNote('');
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+    setBusy(false);
+  }
+  return (
+    <div className="cancel-section goodwill-section">
+      <button type="button" className="card-head as-toggle sub-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <h4 className="sub"><Icon name="tag" size={16} /> Geste commercial</h4>
+        <span className="chev-btn" style={{ transform: open ? 'none' : 'rotate(-90deg)' }}><Icon name="chevron" size={18} /></span>
+      </button>
+      {open && (
+        <div className="stack">
+          <p className="muted small">Choisissez la vente, puis le montant offert au client. Le total de la vente baisse d'autant{' '}(et sa dette, si c'est une vente à crédit).</p>
+          {sales.map((s) => (
+            <label className={'check sale-pick' + (sel === s.id ? ' on' : '')} key={s.id}>
+              <input type="radio" name="goodwill-sale" checked={sel === s.id} onChange={() => setSel(s.id)} />
+              <span>
+                <b>{receiptNo(s)}</b> · {fmtDate(s.created_at)} · {fmt(s.total)}
+                {s.goodwill > 0 && <span className="muted small"> · déjà {fmt(s.goodwill)} offerts</span>}
+              </span>
+            </label>
+          ))}
+          {sale && (
+            <div className="goodwill-form">
+              <div className="discount-row">
+                <span><Icon name="tag" size={18} /> Montant</span>
+                <input type="number" inputMode="numeric" min="1" step="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" aria-label="Montant du geste commercial en FCFA" />
+                <em>FCFA</em>
+              </div>
+              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Raison (facultatif) : ex. retard de livraison" aria-label="Raison du geste commercial" />
+              <ErrorText>{err}</ErrorText>
+              <Button variant="primary" block icon="check" busy={busy} onClick={apply}>Appliquer le geste commercial</Button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- Fiche client
 function ClientDetail({ client, onBack, openReceipt }) {
   const { sales, shop, actions } = useShop();
@@ -116,6 +182,30 @@ function ClientDetail({ client, onBack, openReceipt }) {
   const [address, setAddress] = useState(client.address || '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [eName, setEName] = useState(client.name || '');
+  const [ePhone, setEPhone] = useState(client.phone ? prettyPhone(client.phone) : '');
+  const [editErr, setEditErr] = useState('');
+
+  // Modifier le nom, le numéro ou l'adresse (l'historique des achats reste lié au client)
+  async function saveIdentity() {
+    const name = capName(eName.trim());
+    const phone = normPhone(ePhone);
+    setEditErr('');
+    if (!name) return setEditErr('Saisissez le nom du client.');
+    if (ePhone.trim() && phone.length < 9) return setEditErr('Numéro WhatsApp incomplet.');
+    setBusy(true);
+    try {
+      await actions.updateCustomer(client.id, { name, phone: phone || null, address: address.trim() });
+      setEName(name);
+      setEditing(false);
+      toast('Client modifié');
+    } catch (e) {
+      const m = String((e && (e.message || e.code)) || '');
+      setEditErr(/23505|duplicate|uniq/i.test(m) ? 'Ce numéro est déjà enregistré pour un autre client.' : errMsg(e));
+    }
+    setBusy(false);
+  }
 
   async function save() {
     setBusy(true);
@@ -143,12 +233,36 @@ function ClientDetail({ client, onBack, openReceipt }) {
     <Card>
       <button className="back" onClick={onBack}><Icon name="back" size={18} /> Retour à la liste</button>
       <div className="detail-head">
-        <div>
-          <strong>{client.name}</strong>
+        <button type="button" className="name-edit" onClick={() => setEditing(!editing)} aria-expanded={editing} aria-label="Modifier le nom, le numéro ou l'adresse">
+          <strong>{client.name} <Icon name="edit" size={16} /></strong>
           <div className="muted">{client.phone ? prettyPhone(client.phone) : 'Pas de numéro WhatsApp'}{client.zone ? ' · ' + client.zone : ''}</div>
-        </div>
+        </button>
         <Pill tone={st.tier.tone}>{st.tier.label}</Pill>
       </div>
+      {editing && (
+        <div className="edit-client">
+          <Field label="Nom du client">
+            <div className="with-mic">
+              <input value={eName} onChange={(e) => setEName(e.target.value)} onBlur={() => setEName(capName(eName))} placeholder="Ex. Awa Diop" />
+              <DictateButton label="Dicter le nom" onText={(t) => setEName(capName(t))} />
+            </div>
+          </Field>
+          <Field label="Numéro WhatsApp">
+            <input type="tel" inputMode="tel" value={ePhone} onChange={(e) => setEPhone(e.target.value)} placeholder="Ex. 77 123 45 67" />
+          </Field>
+          <Field label="Adresse">
+            <div className="with-mic">
+              <input value={address} onChange={(e) => setAddress(e.target.value)} onBlur={() => setAddress(capFirst(address))} placeholder="Ex. Médina, Rue 11 x 22" />
+              <DictateButton label="Dicter l'adresse" onText={(t) => setAddress(capFirst(t))} />
+            </div>
+          </Field>
+          <ErrorText>{editErr}</ErrorText>
+          <div className="grid2">
+            <Button onClick={() => { setEditing(false); setEName(client.name); setEPhone(client.phone ? prettyPhone(client.phone) : ''); setAddress(client.address || ''); setEditErr(''); }}>Annuler</Button>
+            <Button variant="primary" icon="save" busy={busy} onClick={saveIdentity}>Enregistrer</Button>
+          </div>
+        </div>
+      )}
       {client.phone && (
         <button type="button" className="link-btn" onClick={() => saveContacts([{ ...client, zone, address }], shop && shop.company)}>
           <Icon name="contact" size={16} /> Enregistrer dans mon téléphone
@@ -193,6 +307,7 @@ function ClientDetail({ client, onBack, openReceipt }) {
         </>
       )}
 
+      <GoodwillSection sales={st.all.filter((s) => s.status === 'paid' && s.total > 0 && !s.pending)} />
       <CancelSection sales={st.all.filter((s) => s.status === 'paid')} />
 
       <h4 className="sub">Historique des achats</h4>

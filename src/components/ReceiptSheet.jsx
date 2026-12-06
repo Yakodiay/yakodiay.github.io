@@ -68,6 +68,13 @@ export function ReceiptSheet({ sale: initial, onClose }) {
             );
           })}
         </div>
+        {!cancelled && (sale.discount > 0 || sale.goodwill > 0) && (
+          <div className="subtotals">
+            <div><span>Sous-total</span><span>{fmt(sale.total + (sale.discount || 0) + (sale.goodwill || 0))}</span></div>
+            {sale.discount > 0 && <div className="disc"><span>Remise</span><span>− {fmt(sale.discount)}</span></div>}
+            {sale.goodwill > 0 && <div className="disc"><span>Geste commercial{sale.goodwill_note ? ' (' + sale.goodwill_note + ')' : ''}</span><span>− {fmt(sale.goodwill)}</span></div>}
+          </div>
+        )}
         <div className="receipt-total">
           <span>Total</span>
           <span>{fmt(sale.total)}</span>
