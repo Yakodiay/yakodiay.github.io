@@ -2,13 +2,13 @@
 // - pages : réseau d'abord (toujours la dernière version), copie de secours hors ligne
 // - fichiers de l'app (js, css, images) : copie locale, mise à jour en arrière-plan
 // - Supabase (données) n'est jamais mis en cache ici
-const CACHE = 'yakodiay-v2';
+const CACHE = 'yakodiay-v3';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== 'yak-notif').map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -44,5 +44,60 @@ self.addEventListener('fetch', (event) => {
         return cached || fresh;
       }),
     ),
+  );
+});
+
+// ---- Notifications ---------------------------------------------------------
+const NOTIF_CACHE = 'yak-notif';
+const SNAP = './__yak-notif.json';
+const SEEN = './__yak-notif-seen.json';
+
+async function readJson(cache, key, fallback) {
+  try {
+    const r = await cache.match(key);
+    return r ? await r.json() : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+// Rappels datés (relances, dettes) : affichés à leur date, même quand l'appli est fermée
+async function showDueReminders() {
+  const cache = await caches.open(NOTIF_CACHE);
+  const snap = await readJson(cache, SNAP, null);
+  if (!snap || !snap.prefs || !snap.prefs.on) return;
+  const seen = await readJson(cache, SEEN, {});
+  const today = new Date().toISOString().slice(0, 10);
+  for (const it of snap.items || []) {
+    if (it.date > today || seen[it.key] || snap.prefs[it.cat] === false) continue;
+    await self.registration.showNotification(it.title, {
+      body: it.body, tag: it.key, icon: './icon-192.png', badge: './icon-192.png', data: { tab: it.cat },
+    });
+    seen[it.key] = Date.now();
+  }
+  await cache.put(SEEN, new Response(JSON.stringify(seen), { headers: { 'Content-Type': 'application/json' } }));
+}
+
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag === 'yak-daily') event.waitUntil(showDueReminders());
+});
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'yak-check-reminders') event.waitUntil(showDueReminders());
+});
+
+// Toucher une notification ouvre l'appli sur le bon onglet
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const tab = (event.notification.data && event.notification.data.tab) || 'sale';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if ('focus' in c) {
+          c.postMessage({ type: 'yak-open-tab', tab });
+          return c.focus();
+        }
+      }
+      return self.clients.openWindow('./?tab=' + encodeURIComponent(tab));
+    }),
   );
 });

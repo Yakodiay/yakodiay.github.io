@@ -11,7 +11,11 @@
 -- 1. Abonnements ---------------------------------------------------------
 alter table public.shops drop constraint if exists shops_plan_check;
 -- Les boutiques existantes en « gratuit » reçoivent 7 jours d'essai (aujourd'hui compris)
-update public.shops set plan = 'trial', plan_until = current_date + 6 where plan = 'free' or plan is null;
+-- (le verrou des abonnements est coupé le temps de cette mise à jour)
+alter table public.shops disable trigger user;
+update public.shops set plan = 'trial', plan_until = current_date + 6
+ where plan is null or plan not in ('trial', 'pro', 'premium');
+alter table public.shops enable trigger user;
 alter table public.shops alter column plan set default 'trial';
 alter table public.shops add constraint shops_plan_check check (plan in ('trial', 'pro', 'premium'));
 

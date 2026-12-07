@@ -1274,7 +1274,11 @@ grant execute on function public.admin_shop_detail(uuid) to authenticated;
 -- 1. Abonnements ---------------------------------------------------------
 alter table public.shops drop constraint if exists shops_plan_check;
 -- Les boutiques existantes en « gratuit » reçoivent 7 jours d'essai (aujourd'hui compris)
-update public.shops set plan = 'trial', plan_until = current_date + 6 where plan = 'free' or plan is null;
+-- (le verrou des abonnements est coupé le temps de cette mise à jour)
+alter table public.shops disable trigger user;
+update public.shops set plan = 'trial', plan_until = current_date + 6
+ where plan is null or plan not in ('trial', 'pro', 'premium');
+alter table public.shops enable trigger user;
 alter table public.shops alter column plan set default 'trial';
 alter table public.shops add constraint shops_plan_check check (plan in ('trial', 'pro', 'premium'));
 
@@ -1628,3 +1632,11 @@ begin
   end if;
   return public.sale_json(v_sale.id);
 end $$;
+
+-- ---- mise à jour du 8 décembre : vitrine = Premium payé
+create or replace function public.is_premium(p_shop uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select plan = 'premium' and (plan_until is null or plan_until >= current_date)
+                   from public.shops where user_id = p_shop), false);
+$$;
+grant execute on function public.is_premium(uuid) to authenticated, anon;

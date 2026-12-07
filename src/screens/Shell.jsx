@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { sb } from '../lib/supabase.js';
 import { DEFAULT_MESSAGES, errMsg, fmt, fmtIso, fmtTime, messageTemplate, plural, waLink } from '../lib/format.js';
 import { exportProducts, exportSales } from '../lib/exports.js';
 import { saveContacts } from '../lib/contacts.js';
-import { PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoPrice } from '../lib/plans.js';
+import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoPrice } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
@@ -13,6 +13,97 @@ import { Summary } from './Summary.jsx';
 import { Clients, useClientAlerts } from './Clients.jsx';
 import { Products } from './Products.jsx';
 import { Admin } from './Admin.jsx';
+import {
+  NOTIF_CATS, askPermission, dailyReminders, futureReminders, getPrefs, notifPermission, notifSupported, notify, registerPeriodic, saveSnapshot, setPrefs,
+} from '../lib/notify.js';
+
+// Réglages des notifications : une case par onglet
+function NotificationSettings() {
+  const toast = useToast();
+  const [prefs, setP] = useState(getPrefs());
+  const [perm, setPerm] = useState(notifPermission());
+  const upd = (p) => { setP(p); setPrefs(p); window.dispatchEvent(new Event('yak-notif')); };
+  async function enable() {
+    const r = await askPermission();
+    setPerm(r);
+    if (r === 'granted') {
+      upd({ ...getPrefs(), on: true });
+      notify('sale', 'test', 'Notifications activées ✓', 'Yakodiay vous préviendra selon vos choix.', true);
+    } else if (r === 'denied') toast('Notifications bloquées : autorisez-les dans les réglages du téléphone');
+  }
+  const ready = perm === 'granted' && prefs.on;
+  return (
+    <>
+      <h4 className="sub">Notifications</h4>
+      {perm === 'unsupported' ? (
+        <p className="muted small">Ce navigateur ne gère pas les notifications. Sur iPhone, ajoutez d'abord Yakodiay à l'écran d'accueil (Partager → Sur l'écran d'accueil), puis ouvrez-le depuis l'icône.</p>
+      ) : perm === 'denied' ? (
+        <p className="premium-note"><Icon name="bell" size={16} /><span>Les notifications sont bloquées pour Yakodiay. Ouvrez les <b>réglages du téléphone</b> → Applications → Chrome (ou Yakodiay) → Notifications, autorisez-les, puis revenez ici.</span></p>
+      ) : !ready ? (
+        <Button variant="primary" block icon="bell" onClick={enable}>Activer les notifications</Button>
+      ) : (
+        <>
+          <p className="muted small">Choisissez les notifications à recevoir sur ce téléphone :</p>
+          <div className="notif-list">
+            {NOTIF_CATS.map((c) => (
+              <label className="notif-row" key={c.id}>
+                <span className="notif-ico"><Icon name={c.icon} size={18} /></span>
+                <span className="notif-txt"><b>{c.label}</b><small>{c.desc}</small></span>
+                <input type="checkbox" className="switch" checked={prefs[c.id] !== false} onChange={(e) => upd({ ...prefs, [c.id]: e.target.checked })} />
+              </label>
+            ))}
+          </div>
+          <div className="grid2">
+            <Button icon="bell" onClick={() => notify('sale', 'test', 'Test Yakodiay', 'Les notifications fonctionnent ✓', true)}>Tester</Button>
+            <Button variant="danger-ghost" onClick={() => upd({ ...prefs, on: false })}>Tout couper</Button>
+          </div>
+          <p className="muted small">Vous pouvez aussi les couper toutes dans les réglages du téléphone (Notifications → Yakodiay ou Chrome).</p>
+        </>
+      )}
+    </>
+  );
+}
+
+// Surveille les données et envoie les notifications choisies
+function NotifWatcher() {
+  const { products, sales, customers, prospects, staff, loaded } = useShop();
+  const alerts = useClientAlerts();
+  const known = useRef(null);
+  const [bump, setBump] = useState(0);
+  useEffect(() => {
+    const on = () => setBump((n) => n + 1);
+    window.addEventListener('yak-notif', on);
+    return () => window.removeEventListener('yak-notif', on);
+  }, []);
+  // Nouvelle vente faite sur un autre téléphone de l'équipe
+  useEffect(() => {
+    if (!loaded) return;
+    const ids = new Set(sales.map((s) => s.id));
+    if (known.current) {
+      sales.filter((s) => !known.current.has(s.id) && !s.pending && s.status === 'paid').forEach((s) => {
+        if (document.visibilityState === 'visible') return;
+        const who = s.staff_id ? (staff.find((x) => x.id === s.staff_id) || {}).name : '';
+        notify('sale', 'sale-' + s.id, 'Nouvelle vente : ' + fmt(s.total), (s.customer_name || 'Client') + (who ? ' · par ' + who : ''));
+      });
+    }
+    known.current = ids;
+  }, [sales, loaded, staff]);
+  // Rappels du jour + rappels datés pour quand l'appli est fermée
+  useEffect(() => {
+    if (!loaded || notifPermission() !== 'granted' || !getPrefs().on) return undefined;
+    const run = () => {
+      dailyReminders({ products, sales, customers, prospects, stats: alerts.stats }).forEach((r) => notify(r.cat, r.key, r.title, r.body));
+      saveSnapshot(futureReminders({ customers, prospects, sales })).then(() => {
+        if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'yak-check-reminders' });
+      });
+    };
+    const t0 = setTimeout(run, 3000);
+    const t = setInterval(run, 10 * 60 * 1000);
+    registerPeriodic();
+    return () => { clearTimeout(t0); clearInterval(t); };
+  }, [loaded, products, sales, customers, prospects, alerts, bump]);
+  return null;
+}
 
 const TABS = [
   { id: 'sale', label: 'Ventes', icon: 'sale' },
@@ -74,9 +165,12 @@ function VitrineSettings() {
   return (
     <>
       <h4 className="sub">Ma vitrine en ligne</h4>
-      {!premium && (
-        <p className="premium-note"><Icon name="lock" size={16} /><span>La vitrine publique est incluse dans l'abonnement <b>Premium</b> ({fmt(PREMIUM_PRICE)} par mois). Sans Premium, elle reste fermée au public.</span></p>
-      )}
+      {!premium ? (
+        <>
+          <p className="premium-note"><Icon name="lock" size={16} /><span>La vitrine publique s'ouvre avec l'abonnement <b>Premium</b> ({fmt(PREMIUM_PRICE)} par mois), une fois le paiement reçu. Choisissez Premium dans « Mon abonnement » ci-dessus.</span></p>
+          <p className="muted small">Une page publique à partager (WhatsApp, Instagram, TikTok) : vos clients voient vos produits et vous envoient leur commande sur WhatsApp.</p>
+        </>
+      ) : (<>
       <p className="muted small">Une page publique à partager (WhatsApp, Instagram, TikTok) : vos clients voient vos produits et vous envoient leur commande sur WhatsApp. Elles ne voient ni vos ventes, ni vos clients, ni vos stocks exacts.</p>
       <label className="check">
         <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />
@@ -99,6 +193,7 @@ function VitrineSettings() {
           </div>
         </div>
       )}
+      </>)}
     </>
   );
 }
@@ -179,7 +274,8 @@ function PlanCard() {
   const promo = promoPrice(code);
   const proPrice = promo || PRO_PRICE;
   const ask = (name, price) => 'Bonjour, je souhaite l\'abonnement ' + name + ' Yakodiay (' + fmt(price) + ' par mois'
-    + (name === 'Pro' && promo ? ', code promo ' + code.trim().toUpperCase() : '') + '). Boutique : ' + ((shop && shop.company) || '') + '.';
+    + (name === 'Pro' && promo ? ', code promo ' + code.trim().toUpperCase() : '') + '). Boutique : ' + ((shop && shop.company) || '')
+    + '. Je paie par Wave / Orange Money au ' + PAY_NUMBER + ' et je vous envoie la capture du paiement.';
   const link = (name, price) => (PRO_WHATSAPP
     ? waLink(PRO_WHATSAPP, ask(name, price))
     : 'mailto:' + PRO_EMAIL + '?subject=' + encodeURIComponent('Abonnement ' + name) + '&body=' + encodeURIComponent(ask(name, price)));
@@ -220,7 +316,15 @@ function PlanCard() {
         <div className="plan-price"><strong>{fmt(PREMIUM_PRICE)}</strong><span>par mois</span></div>
         <a className="btn primary block" href={link('Premium', PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer"><Icon name="store" size={18} /> Choisir Premium</a>
       </div>
-      <p className="muted small center">Paiement par Wave ou Orange Money. L'abonnement est activé dès réception du paiement. Vos données restent toujours enregistrées.</p>
+      <div className="pay-how">
+        <b><Icon name="phone" size={16} /> Comment payer</b>
+        <ol>
+          <li>Envoyez le montant par <b>Wave</b> ou <b>Orange Money</b> au <b data-notr>{PAY_NUMBER}</b> (Madeyla).</li>
+          <li>Appuyez sur « Choisir Pro » ou « Choisir Premium » et envoyez la capture du paiement sur WhatsApp.</li>
+          <li>Votre abonnement est activé dès réception du paiement.</li>
+        </ol>
+        <p className="muted small">Vos données restent toujours enregistrées.</p>
+      </div>
     </div>
   );
 }
@@ -320,6 +424,7 @@ function Settings({ onClose }) {
         <Button icon="download" onClick={() => exportProducts(products)}>Stock</Button>
       </div>
 
+      <NotificationSettings />
       <h4 className="sub">Compte</h4>
       <AccountSettings />
       <Button block icon="logout" onClick={() => sb.auth.signOut()}>Se déconnecter</Button>
@@ -338,7 +443,22 @@ export function Shell() {
   const tabs = isAdmin ? [...TABS, { id: 'admin', label: 'Admin', icon: 'shield' }] : TABS;
   const alerts = useClientAlerts();
   const badge = alerts.late + alerts.inactive + alerts.prospects + alerts.toDeliver;
-  const [tab, setTab] = useState('sale');
+  const [tab, setTab] = useState(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t && ['sale', 'products', 'clients', 'sales'].includes(t)) {
+        window.history.replaceState(null, '', window.location.pathname);
+        return t;
+      }
+    } catch (e) { /* adresse illisible */ }
+    return 'sale';
+  });
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return undefined;
+    const onMsg = (e) => { if (e.data && e.data.type === 'yak-open-tab') setTab(e.data.tab); };
+    navigator.serviceWorker.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg);
+  }, []);
   const [clock, setClock] = useState(fmtTime(Date.now()));
   const [settings, setSettings] = useState(false);
   const [receipt, setReceipt] = useState(null);
@@ -403,6 +523,7 @@ export function Shell() {
           </>
         )}
       </main>
+      {loaded && plan.active && <NotifWatcher />}
 
       {(plan.active || isAdmin || !loaded) && <nav className="tabs" aria-label="Navigation principale" style={{ gridTemplateColumns: 'repeat(' + tabs.length + ', 1fr)' }}>
         {tabs.map((t) => (
