@@ -895,7 +895,7 @@ input.switch:checked::after { transform: translateX(20px); }
 .delete-shop { display: flex; flex-direction: column; gap: 6px; }
 .delete-shop > p:first-child { color: var(--danger); margin: 0; }
 
-/* Yaltis by Madeyla */
+/* Yaltris by Madeyla */
 .by-madeyla { font-family: var(--font-title); font-style: italic; font-weight: 700; font-size: 15px; letter-spacing: .5px; color: rgba(255, 255, 255, .85); margin-top: -4px; }
 .login-brand .tagline { font-family: var(--font-title); font-style: italic; font-weight: 800; font-size: 17px; color: #22d3ee; margin: 6px 0 2px; }
 
@@ -938,7 +938,7 @@ input.switch:checked::after { transform: translateX(20px); }
 .set-page.page-lang .lang-picker { width: 100%; }
 .set-foot { text-align: center; color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
 
-/* ---- Réglages : style Yaltis (moins iPhone) ---- */
+/* ---- Réglages : style Yaltris (moins iPhone) ---- */
 .sheet:has(.set-group), .sheet:has(.set-page) { background: linear-gradient(180deg, #f5f3ff 0%, #eef2ff 100%); }
 .set-group { border-radius: 22px; box-shadow: 0 8px 24px rgba(91, 33, 182, .10); border: 1px solid rgba(124, 58, 237, .10); }
 .set-ico { width: 38px; height: 38px; border-radius: 50%; box-shadow: 0 4px 12px rgba(37, 99, 235, .25); }
@@ -967,6 +967,8 @@ input.switch:checked::after { transform: translateX(20px); }
 /* Glisser d'un onglet à l'autre */
 @keyframes fromRight { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
 @keyframes fromLeft { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
-.screen.slide-left { animation: fromRight .28s ease-out both; }
-.screen.slide-right { animation: fromLeft .28s ease-out both; }
+.screen.slide-left { animation: fromRight .2s ease-out; }
+.screen.slide-right { animation: fromLeft .2s ease-out; }
 @media (prefers-reduced-motion: reduce) { .screen.slide-left, .screen.slide-right { animation: none; } }
+/* après un glissement, la page arrive d'un bloc (pas d'apparition en cascade) */
+.screen.slide-left > *, .screen.slide-right > *, .screen.slide-left .stack-lg > *, .screen.slide-right .stack-lg > * { animation: none !important; }

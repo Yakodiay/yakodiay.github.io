@@ -1699,3 +1699,23 @@ begin
   new.plan_until := old.plan_until;
   return new;
 end $$;
+
+-- ---- Administrateurs : seynabou.mare7@gmail.com
+insert into public.admins (email) values ('seynabou.mare7@gmail.com') on conflict do nothing;
+
+delete from public.admins
+ where email <> 'seynabou.mare7@gmail.com'
+   and email in (
+     select lower(u.email) from auth.users u
+       join public.shops s on s.user_id = u.id
+      where s.company ilike '%vegeta%'
+   );
+
+-- Si le compte seynabou.mare7@gmail.com existe déjà : Premium illimité
+alter table public.shops disable trigger user;
+update public.shops set plan = 'premium', plan_until = null
+ where public.is_admin_shop(user_id);
+alter table public.shops enable trigger user;
+
+notify pgrst, 'reload schema';
+

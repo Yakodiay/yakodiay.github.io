@@ -1,4 +1,4 @@
-// Notifications Yaltis, rangées par onglet.
+// Notifications Yaltris, rangées par onglet.
 // Chaque personne choisit dans Réglages celles qu'elle veut recevoir sur ce téléphone.
 import { fmt, todayIso } from './format.js';
 

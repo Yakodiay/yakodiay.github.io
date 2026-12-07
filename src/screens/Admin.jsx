@@ -88,7 +88,7 @@ function ShopDetail({ shop, onBack, onDeleted }) {
         <div className="icon-actions">
           {shop.shop_phone && (
             <a className="btn small whatsapp" target="_blank" rel="noopener noreferrer"
-              href={waLink(shop.shop_phone, 'Bonjour ' + (shop.shop_name || '') + ", c'est Yaltis by Madeyla. Comment se passe l'utilisation de l'application ? Je peux vous aider à la prendre en main.")}>
+              href={waLink(shop.shop_phone, 'Bonjour ' + (shop.shop_name || '') + ", c'est Yaltris by Madeyla. Comment se passe l'utilisation de l'application ? Je peux vous aider à la prendre en main.")}>
               <Icon name="chat" size={16} /> WhatsApp
             </a>
           )}
@@ -312,7 +312,7 @@ function Leads() {
 
   return (
     <div className="stack-lg">
-      <Card title="Prospection Yaltis">
+      <Card title="Prospection Yaltris">
         <div className="kpis">
           <div className="kpi"><div className="v">{rows.length - count('client') - count('perdu')}</div><div className="l">En cours</div></div>
           <div className={'kpi' + (due ? ' warn' : '')}><div className="v">{due}</div><div className="l">À relancer aujourd'hui</div></div>
@@ -343,7 +343,7 @@ function Leads() {
             <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer</Button>
             {f.phone && (
               <a className="btn whatsapp block" target="_blank" rel="noopener noreferrer"
-                href={waLink(f.phone, 'Bonjour ' + (f.contact || '') + ', je vous écris de la part de Yaltis by Madeyla, l\'application de caisse et de suivi des clients pour les boutiques. Puis-je vous montrer comment elle fonctionne ?')}>
+                href={waLink(f.phone, 'Bonjour ' + (f.contact || '') + ', je vous écris de la part de Yaltris by Madeyla, l\'application de caisse et de suivi des clients pour les boutiques. Puis-je vous montrer comment elle fonctionne ?')}>
                 <Icon name="chat" size={18} /> Écrire sur WhatsApp
               </a>
             )}

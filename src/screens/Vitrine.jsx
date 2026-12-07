@@ -26,7 +26,7 @@ export function Vitrine({ slug }) {
     return undefined;
   }, [slug]);
   useEffect(() => {
-    if (shop && shop.name) document.title = shop.name + ' · Yaltis';
+    if (shop && shop.name) document.title = shop.name + ' · Yaltris';
   }, [shop]);
 
   const banners = useMemo(() => {
@@ -152,7 +152,7 @@ export function Vitrine({ slug }) {
             })}
           </div>
         )}
-        {!shop.pro && <p className="v-foot">Boutique propulsée par <b data-notr>Yaltis by Madeyla</b></p>}
+        {!shop.pro && <p className="v-foot">Boutique propulsée par <b data-notr>Yaltris by Madeyla</b></p>}
       </div>
 
       {!open && count > 0 && createPortal(

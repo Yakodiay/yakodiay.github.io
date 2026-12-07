@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Yaltis by Madeyla : chaque client compte",
-  "short_name": "Yaltis",
+  "name": "Yaltris by Madeyla : chaque client compte",
+  "short_name": "Yaltris",
   "description": "Caisse, stock, reçus WhatsApp et suivi des clients pour les boutiques.",
   "start_url": "./",
   "scope": "./",

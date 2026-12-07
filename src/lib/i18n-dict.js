@@ -475,7 +475,7 @@ export const DICT = {
   "Revenir au panier": ["Dellu ci panye bi", "Back to cart", "Volver al carrito", "Torna al carrello", "العودة إلى السلة", "Voltar ao carrinho"],
   "Réapprovisionner": ["Yokk stock", "Restock", "Reabastecer", "Rifornire", "إعادة التموين", "Reabastecer"],
   "Réapprovisionnement": ["Yokk stock", "Restock", "Reabastecimiento", "Rifornimento", "إعادة التموين", "Reabastecimento"],
-  "Vitrine sans la mention Yaltis": ["Vitrine bu amul « Yaltis »", "Shop window without the Yaltis mention", "Escaparate sin la mención Yaltis", "Vetrina senza la dicitura Yaltis", "واجهة بدون ذكر Yaltis", "Montra sem a menção Yaltis"],
+  "Vitrine sans la mention Yaltris": ["Vitrine bu amul « Yaltris »", "Shop window without the Yaltris mention", "Escaparate sin la mención Yaltris", "Vetrina senza la dicitura Yaltris", "واجهة بدون ذكر Yaltris", "Montra sem a menção Yaltris"],
   "Zone / quartier de livraison": ["Gox bi ñuy yobbu", "Delivery area", "Zona de entrega", "Zona di consegna", "منطقة التوصيل", "Zona de entrega"],
   "Produit": ["Njaay", "Product", "Producto", "Prodotto", "المنتج", "Produto"],
   "clients": ["kiliyaan", "customers", "clientes", "clienti", "عملاء", "clientes"],

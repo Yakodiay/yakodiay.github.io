@@ -29,7 +29,7 @@ function NotificationSettings() {
     setPerm(r);
     if (r === 'granted') {
       upd({ ...getPrefs(), on: true });
-      notify('sale', 'test', 'Notifications activées ✓', 'Yaltis vous préviendra selon vos choix.', true);
+      notify('sale', 'test', 'Notifications activées ✓', 'Yaltris vous préviendra selon vos choix.', true);
     } else if (r === 'denied') toast('Notifications bloquées : autorisez-les dans les réglages du téléphone');
   }
   const ready = perm === 'granted' && prefs.on;
@@ -37,9 +37,9 @@ function NotificationSettings() {
     <>
       <h4 className="sub">Notifications</h4>
       {perm === 'unsupported' ? (
-        <p className="muted small">Ce navigateur ne gère pas les notifications. Sur iPhone, ajoutez d'abord Yaltis à l'écran d'accueil (Partager → Sur l'écran d'accueil), puis ouvrez-le depuis l'icône.</p>
+        <p className="muted small">Ce navigateur ne gère pas les notifications. Sur iPhone, ajoutez d'abord Yaltris à l'écran d'accueil (Partager → Sur l'écran d'accueil), puis ouvrez-le depuis l'icône.</p>
       ) : perm === 'denied' ? (
-        <p className="premium-note"><Icon name="bell" size={16} /><span>Les notifications sont bloquées pour Yaltis. Ouvrez les <b>réglages du téléphone</b> → Applications → Chrome (ou Yaltis) → Notifications, autorisez-les, puis revenez ici.</span></p>
+        <p className="premium-note"><Icon name="bell" size={16} /><span>Les notifications sont bloquées pour Yaltris. Ouvrez les <b>réglages du téléphone</b> → Applications → Chrome (ou Yaltris) → Notifications, autorisez-les, puis revenez ici.</span></p>
       ) : !ready ? (
         <Button variant="primary" block icon="bell" onClick={enable}>Activer les notifications</Button>
       ) : (
@@ -55,10 +55,10 @@ function NotificationSettings() {
             ))}
           </div>
           <div className="grid2">
-            <Button icon="bell" onClick={() => notify('sale', 'test', 'Test Yaltis', 'Les notifications fonctionnent ✓', true)}>Tester</Button>
+            <Button icon="bell" onClick={() => notify('sale', 'test', 'Test Yaltris', 'Les notifications fonctionnent ✓', true)}>Tester</Button>
             <Button variant="danger-ghost" onClick={() => upd({ ...prefs, on: false })}>Tout couper</Button>
           </div>
-          <p className="muted small">Vous pouvez aussi les couper toutes dans les réglages du téléphone (Notifications → Yaltis ou Chrome).</p>
+          <p className="muted small">Vous pouvez aussi les couper toutes dans les réglages du téléphone (Notifications → Yaltris ou Chrome).</p>
         </>
       )}
     </>
@@ -154,7 +154,7 @@ function VitrineSettings() {
   async function share() {
     const text = 'Découvrez ' + ((shop && shop.company) || 'ma boutique') + ' : ' + link;
     if (navigator.share) {
-      try { await navigator.share({ title: (shop && shop.company) || 'Yaltis', text, url: link }); return; } catch { /* annulé */ }
+      try { await navigator.share({ title: (shop && shop.company) || 'Yaltris', text, url: link }); return; } catch { /* annulé */ }
     }
     try {
       await navigator.clipboard.writeText(link);
@@ -274,7 +274,7 @@ function PlanCard() {
   const [code, setCode] = useState('');
   const promo = promoPrice(code);
   const proPrice = promo || PRO_PRICE;
-  const ask = (name, price) => 'Bonjour, je souhaite l\'abonnement ' + name + ' Yaltis by Madeyla (' + fmt(price) + ' par mois'
+  const ask = (name, price) => 'Bonjour, je souhaite l\'abonnement ' + name + ' Yaltris by Madeyla (' + fmt(price) + ' par mois'
     + (name === 'Pro' && promo ? ', code promo ' + code.trim().toUpperCase() : '') + '). Boutique : ' + ((shop && shop.company) || '')
     + '. Je paie par Wave / Orange Money au ' + PAY_NUMBER + ' et je vous envoie la capture du paiement.';
   const link = (name, price) => (PRO_WHATSAPP
@@ -377,8 +377,20 @@ function Settings({ onClose }) {
     }
     setBusy(false);
   }
-  const [page, setPage] = useState(null);
+  const [page, setPageRaw] = useState(null);
   const swipe = useRef(null);
+  // Le bouton / geste « retour » du téléphone ramène au menu des Réglages au lieu de tout fermer
+  function setPage(p) {
+    if (p && !page) { try { window.history.pushState({ yakSet: 1 }, ''); } catch (e) { /* ignoré */ } }
+    if (!p && page) { try { if (window.history.state && window.history.state.yakSet) { window.history.back(); return; } } catch (e) { /* ignoré */ } }
+    setPageRaw(p);
+  }
+  const closePage = () => { setPage(null); setErr(''); };
+  useEffect(() => {
+    const onPop = () => setPageRaw(null);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [showMail, setShowMail] = useState(false);
   const [email, setEmail] = useState('');
   useEffect(() => {
@@ -421,7 +433,7 @@ function Settings({ onClose }) {
 
   if (page) {
     return (
-      <Sheet title={PAGES[page].title} onClose={onClose}>
+      <Sheet title={PAGES[page].title} onClose={closePage}>
         <button type="button" className="set-back" onClick={() => { setPage(null); setErr(''); }}><Icon name="back" size={18} /> Réglages</button>
         <div className={'set-page page-' + page} onTouchStart={(e) => { const t = e.touches[0]; swipe.current = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) ? null : { x: t.clientX, y: t.clientY }; }}
           onTouchEnd={(e) => {
@@ -495,7 +507,7 @@ function Settings({ onClose }) {
           )}
           {page === 'help' && (
             <div className="set-group">
-              <a className="set-row" href={waLink(PRO_WHATSAPP, 'Bonjour Madeyla, j\'ai une question sur Yaltis.')} target="_blank" rel="noopener noreferrer">
+              <a className="set-row" href={waLink(PRO_WHATSAPP, 'Bonjour Madeyla, j\'ai une question sur Yaltris.')} target="_blank" rel="noopener noreferrer">
                 <span className="set-ico green"><Icon name="chat" size={18} /></span><span className="set-label">Écrire à Madeyla sur WhatsApp</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
               </a>
               <a className="set-row" href={'mailto:' + PRO_EMAIL}>
@@ -567,7 +579,7 @@ function Settings({ onClose }) {
           <span className="set-label">Se déconnecter</span>
         </button>
       </div>
-      <p className="set-foot" data-notr>Yaltis by Madeyla · Chaque client compte</p>
+      <p className="set-foot" data-notr>Yaltris by Madeyla · Chaque client compte</p>
     </Sheet>
   );
 }
@@ -597,13 +609,37 @@ export function Shell() {
   const touch = useRef(null);
   function onTouchStart(e) {
     const t = e.touches[0];
-    // pas de glissement d'onglet depuis un champ ou une zone qui défile de côté
+    // pas de glissement d'onglet depuis un champ ou une bande qui défile de côté
     let el = e.target;
     while (el && el !== e.currentTarget) {
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (el.scrollWidth > el.clientWidth + 4 && getComputedStyle(el).overflowX !== 'visible')) { touch.current = null; return; }
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { touch.current = null; return; }
+      const ox = getComputedStyle(el).overflowX;
+      if ((ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 4) { touch.current = null; return; }
       el = el.parentElement;
     }
-    touch.current = { x: t.clientX, y: t.clientY, at: Date.now() };
+    touch.current = { x: t.clientX, y: t.clientY, at: Date.now(), dir: null, el: e.currentTarget };
+  }
+  // l'écran suit le doigt dès que le geste est clairement horizontal
+  function onTouchMove(e) {
+    const s0 = touch.current;
+    if (!s0) return;
+    const t = e.touches[0];
+    const dx = t.clientX - s0.x;
+    const dy = t.clientY - s0.y;
+    if (!s0.dir) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      s0.dir = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
+    }
+    if (s0.dir !== 'h') return;
+    s0.el.style.transition = 'none';
+    s0.el.style.transform = 'translateX(' + Math.round(dx * 0.6) + 'px)';
+    s0.el.style.opacity = String(Math.max(0.5, 1 - Math.abs(dx) / 600));
+  }
+  function resetDrag(el, animate) {
+    if (!el) return;
+    el.style.transition = animate ? 'transform .18s ease-out, opacity .18s' : '';
+    el.style.transform = '';
+    el.style.opacity = '';
   }
   function onTouchEnd(e) {
     const s0 = touch.current;
@@ -611,17 +647,20 @@ export function Shell() {
     if (!s0) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - s0.x;
-    const dy = t.clientY - s0.y;
-    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - s0.at > 800) return;
+    const dt = Math.max(1, Date.now() - s0.at);
+    if (!s0.dir) s0.dir = Math.abs(dx) > Math.abs(t.clientY - s0.y) * 1.2 ? 'h' : 'v';
+    // assez loin (45 px) ou un petit coup rapide suffit
+    const ok = s0.dir === 'h' && (Math.abs(dx) > 45 || (Math.abs(dx) > 25 && Math.abs(dx) / dt > 0.4));
+    if (!ok) { resetDrag(s0.el, s0.dir === 'h'); return; }
     // glisser vers la droite sur une fiche (client, boutique...) = bouton Retour
     if (dx > 0) {
-      const back = e.currentTarget.querySelector('button.back');
-      if (back) { back.click(); return; }
+      const back = s0.el.querySelector('button.back');
+      if (back) { resetDrag(s0.el, false); back.click(); return; }
     }
     const ids = tabsRef.current.map((x) => x.id);
     const i = ids.indexOf(tabRef.current);
     const next = dx < 0 ? ids[i + 1] : ids[i - 1];
-    if (!next) return;
+    if (!next) { resetDrag(s0.el, true); return; }
     setSlide(dx < 0 ? 'left' : 'right');
     setIntent(null);
     setTab(next);
@@ -662,7 +701,7 @@ export function Shell() {
       <header className="top">
         <div className="brand" data-notr>
           <img className="brand-logo" src="./icon.svg" alt="" width="34" height="34" />
-          <strong>Yaltis</strong>
+          <strong>Yaltris</strong>
           <span>{(shop && shop.company) || '…'}</span>
         </div>
         <div className="top-right">
@@ -681,7 +720,7 @@ export function Shell() {
           <Icon name="clock" size={16} /> Essai gratuit : {plural(plan.daysLeft, 'jour restant', 'jours restants')} · Choisir un abonnement
         </button>
       )}
-      <main className={"screen" + (slide ? " slide-" + slide : "")} key={tab} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <main className={"screen" + (slide ? " slide-" + slide : "")} key={tab} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { if (touch.current) resetDrag(touch.current.el, true); touch.current = null; }}>
         {!loaded ? (
           <div className="loading"><span className="spinner dark" /> Chargement de votre boutique…</div>
         ) : !plan.active && !isAdmin ? (

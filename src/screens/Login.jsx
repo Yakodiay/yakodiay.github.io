@@ -63,7 +63,7 @@ export function Login() {
       <div className="login-lang"><LangPicker light /></div>
       <div className="login-brand">
         <img src="./icon.svg" alt="" width="56" height="56" />
-        <h1 data-notr>Yaltis</h1>
+        <h1 data-notr>Yaltris</h1>
         <div className="by-madeyla" data-notr>by Madeyla</div>
         <p className="tagline">Chaque client compte</p>
         <p>Caisse, stock et suivi des clients, dans votre poche.</p>

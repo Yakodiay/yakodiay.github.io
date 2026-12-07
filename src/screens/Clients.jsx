@@ -601,9 +601,6 @@ function ImportContacts() {
     <div className="import-box">
       <div className="import-row">
         <Button small variant="primary" icon="userplus" onClick={() => { setForm(!form); setErr(''); }}>Nouveau client</Button>
-        {canPickContacts() && <Button small icon="contact" busy={busy} onClick={fromPhone}>Mes contacts</Button>}
-        <Button small icon="download" busy={busy} onClick={() => fileRef.current && fileRef.current.click()}>Fichier de contacts</Button>
-        <input ref={fileRef} type="file" accept=".vcf,text/vcard,text/x-vcard,text/directory" hidden onChange={fromFile} />
       </div>
       {form && (
         <div className="sub-form stack">
