@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Yakodiay : caisse et suivi des clientes",
-  "short_name": "Yakodiay",
-  "description": "Caisse, stock, reçus WhatsApp et suivi des clientes pour les boutiques.",
+  "name": "Yaltis by Madeyla : chaque client compte",
+  "short_name": "Yaltis",
+  "description": "Caisse, stock, reçus WhatsApp et suivi des clients pour les boutiques.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

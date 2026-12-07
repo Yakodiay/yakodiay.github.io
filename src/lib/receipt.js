@@ -52,7 +52,7 @@ export async function buildReceiptPdf(sale, shop) {
     y -= 10;
   };
 
-  center((shop && shop.company) || 'Yakodiay', 14, bold, brand);
+  center((shop && shop.company) || 'Yaltis', 14, bold, brand);
   y -= 14;
   if (shop && shop.address) { center(shop.address, 8, font, muted); y -= 11; }
   if (shop && shop.phone) { center('Tél. ' + shop.phone, 8, font, muted); y -= 11; }
@@ -115,7 +115,7 @@ export async function buildReceiptPdf(sale, shop) {
   if (shop && shop.receipt_note) {
     wrap(shop.receipt_note, 8, W - 2 * M).forEach((l) => { center(l, 8, font, muted); y -= 11; });
   }
-  center('Reçu généré avec Yakodiay', 6, font, muted);
+  center('Reçu généré avec Yaltis by Madeyla', 6, font, muted);
   const bottom = Math.max(0, y - 16);
   page.setMediaBox(0, bottom, W, H - bottom);
   page.setCropBox(0, bottom, W, H - bottom);

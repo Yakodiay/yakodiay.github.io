@@ -46,7 +46,7 @@ export function ReceiptSheet({ sale: initial, onClose }) {
     <Sheet title={'Reçu ' + receiptNo(sale)} onClose={onClose}>
       <div className="receipt">
         <div className="receipt-head">
-          <strong>{(shop && shop.company) || 'Yakodiay'}</strong>
+          <strong>{(shop && shop.company) || 'Yaltis'}</strong>
           <span className="muted">{fmtDate(sale.created_at)} à {fmtTime(sale.created_at)}</span>
         </div>
         <div className="receipt-meta">

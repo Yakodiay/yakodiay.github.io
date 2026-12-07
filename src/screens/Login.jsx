@@ -63,7 +63,9 @@ export function Login() {
       <div className="login-lang"><LangPicker light /></div>
       <div className="login-brand">
         <img src="./icon.svg" alt="" width="56" height="56" />
-        <h1 data-notr>Yakodiay</h1>
+        <h1 data-notr>Yaltis</h1>
+        <div className="by-madeyla" data-notr>by Madeyla</div>
+        <p className="tagline">Chaque client compte</p>
         <p>Caisse, stock et suivi des clients, dans votre poche.</p>
       </div>
       <form className="login-card" onSubmit={submit} noValidate>
@@ -90,7 +92,7 @@ export function Login() {
         {ok && <div className="okmsg">{ok}</div>}
         <Button variant="primary" block icon={signup ? 'userplus' : 'login'} busy={busy} type="submit">{signup ? 'Créer mon compte' : 'Se connecter'}</Button>
         <button type="button" className="link" onClick={() => { setMode(signup ? 'login' : 'signup'); setErr(''); setOk(''); }}>
-          {signup ? 'Déjà un compte ? Se connecter' : 'Pas encore de compte ? Créer un compte'}
+          {signup ? 'Se connecter' : 'Créer un compte'}
         </button>
         {!signup && <button type="button" className="link muted" onClick={forgot}>Mot de passe oublié</button>}
       </form>

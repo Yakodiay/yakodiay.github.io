@@ -1,4 +1,4 @@
-// Abonnements Yakodiay : pas de forfait gratuit.
+// Abonnements Yaltis : pas de forfait gratuit.
 // 7 jours d'essai (fonctions Pro), puis Pro ou Premium. La vitrine publique demande Premium payé.
 export const TRIAL_DAYS = 7;
 export const PRO_PRICE = 5000; // FCFA par mois

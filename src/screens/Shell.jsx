@@ -8,6 +8,7 @@ import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremiu
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
+import { langInfo } from '../lib/i18n.js';
 import { Sell } from './Sell.jsx';
 import { Summary } from './Summary.jsx';
 import { Clients, useClientAlerts } from './Clients.jsx';
@@ -28,7 +29,7 @@ function NotificationSettings() {
     setPerm(r);
     if (r === 'granted') {
       upd({ ...getPrefs(), on: true });
-      notify('sale', 'test', 'Notifications activées ✓', 'Yakodiay vous préviendra selon vos choix.', true);
+      notify('sale', 'test', 'Notifications activées ✓', 'Yaltis vous préviendra selon vos choix.', true);
     } else if (r === 'denied') toast('Notifications bloquées : autorisez-les dans les réglages du téléphone');
   }
   const ready = perm === 'granted' && prefs.on;
@@ -36,9 +37,9 @@ function NotificationSettings() {
     <>
       <h4 className="sub">Notifications</h4>
       {perm === 'unsupported' ? (
-        <p className="muted small">Ce navigateur ne gère pas les notifications. Sur iPhone, ajoutez d'abord Yakodiay à l'écran d'accueil (Partager → Sur l'écran d'accueil), puis ouvrez-le depuis l'icône.</p>
+        <p className="muted small">Ce navigateur ne gère pas les notifications. Sur iPhone, ajoutez d'abord Yaltis à l'écran d'accueil (Partager → Sur l'écran d'accueil), puis ouvrez-le depuis l'icône.</p>
       ) : perm === 'denied' ? (
-        <p className="premium-note"><Icon name="bell" size={16} /><span>Les notifications sont bloquées pour Yakodiay. Ouvrez les <b>réglages du téléphone</b> → Applications → Chrome (ou Yakodiay) → Notifications, autorisez-les, puis revenez ici.</span></p>
+        <p className="premium-note"><Icon name="bell" size={16} /><span>Les notifications sont bloquées pour Yaltis. Ouvrez les <b>réglages du téléphone</b> → Applications → Chrome (ou Yaltis) → Notifications, autorisez-les, puis revenez ici.</span></p>
       ) : !ready ? (
         <Button variant="primary" block icon="bell" onClick={enable}>Activer les notifications</Button>
       ) : (
@@ -54,10 +55,10 @@ function NotificationSettings() {
             ))}
           </div>
           <div className="grid2">
-            <Button icon="bell" onClick={() => notify('sale', 'test', 'Test Yakodiay', 'Les notifications fonctionnent ✓', true)}>Tester</Button>
+            <Button icon="bell" onClick={() => notify('sale', 'test', 'Test Yaltis', 'Les notifications fonctionnent ✓', true)}>Tester</Button>
             <Button variant="danger-ghost" onClick={() => upd({ ...prefs, on: false })}>Tout couper</Button>
           </div>
-          <p className="muted small">Vous pouvez aussi les couper toutes dans les réglages du téléphone (Notifications → Yakodiay ou Chrome).</p>
+          <p className="muted small">Vous pouvez aussi les couper toutes dans les réglages du téléphone (Notifications → Yaltis ou Chrome).</p>
         </>
       )}
     </>
@@ -153,7 +154,7 @@ function VitrineSettings() {
   async function share() {
     const text = 'Découvrez ' + ((shop && shop.company) || 'ma boutique') + ' : ' + link;
     if (navigator.share) {
-      try { await navigator.share({ title: (shop && shop.company) || 'Yakodiay', text, url: link }); return; } catch { /* annulé */ }
+      try { await navigator.share({ title: (shop && shop.company) || 'Yaltis', text, url: link }); return; } catch { /* annulé */ }
     }
     try {
       await navigator.clipboard.writeText(link);
@@ -273,7 +274,7 @@ function PlanCard() {
   const [code, setCode] = useState('');
   const promo = promoPrice(code);
   const proPrice = promo || PRO_PRICE;
-  const ask = (name, price) => 'Bonjour, je souhaite l\'abonnement ' + name + ' Yakodiay (' + fmt(price) + ' par mois'
+  const ask = (name, price) => 'Bonjour, je souhaite l\'abonnement ' + name + ' Yaltis by Madeyla (' + fmt(price) + ' par mois'
     + (name === 'Pro' && promo ? ', code promo ' + code.trim().toUpperCase() : '') + '). Boutique : ' + ((shop && shop.company) || '')
     + '. Je paie par Wave / Orange Money au ' + PAY_NUMBER + ' et je vous envoie la capture du paiement.';
   const link = (name, price) => (PRO_WHATSAPP
@@ -360,6 +361,10 @@ function Settings({ onClose }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  // la boutique peut finir de charger après l'ouverture des réglages
+  useEffect(() => {
+    if (shop && !f.company && shop.company) setF((x) => ({ ...x, company: shop.company, phone: x.phone || shop.phone || '', address: x.address || shop.address || '' }));
+  }, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
     setBusy(true);
@@ -372,67 +377,197 @@ function Settings({ onClose }) {
     }
     setBusy(false);
   }
-  return (
-    <Sheet title="Réglages" onClose={onClose}>
-      <h4 className="sub">Mon abonnement</h4>
-      <PlanCard />
+  const [page, setPage] = useState(null);
+  const swipe = useRef(null);
+  const [showMail, setShowMail] = useState(false);
+  const [email, setEmail] = useState('');
+  useEffect(() => {
+    sb.auth.getUser().then(({ data }) => setEmail((data && data.user && data.user.email) || '')).catch(() => {});
+  }, []);
+  const info = planInfo(shop);
+  const prefs = getPrefs();
+  const notifOn = notifPermission() === 'granted' && prefs.on;
+  const vitrineState = !isPremium(shop) ? 'Avec Premium' : shop && shop.vitrine ? 'Ouverte' : 'Fermée';
+  const planValue = !info.active ? 'Terminé' : info.plan === 'trial' ? 'Essai · ' + plural(info.daysLeft, 'jour', 'jours') : info.label;
+  const initials = ((shop && shop.company) || 'Y').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  const maskMail = (m) => (m ? m.replace(/^(.)(.*)(@.*)$/, (x, a, b2, c) => a + '•'.repeat(Math.min(6, b2.length)) + c) : '');
 
-      <h4 className="sub">Langue</h4>
-      <LangPicker />
-      <h4 className="sub">Votre boutique (affiché sur les reçus)</h4>
-      <Field label="Nom de l'entreprise"><input value={f.company} onChange={set('company')} /></Field>
-      <Field label="Téléphone"><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="Ex. 77 123 45 67" /></Field>
-      <Field label="Adresse"><input value={f.address} onChange={set('address')} placeholder="Ex. Marché Sandaga, Dakar" /></Field>
-      <Field label="Message en bas du reçu"><input value={f.receipt_note} onChange={set('receipt_note')} /></Field>
-
-      <h4 className="sub">Messages WhatsApp automatiques</h4>
-      <p className="muted small">
-        Ces messages sont proposés quand vous écrivez à un client ; vous pouvez encore les modifier juste avant l'envoi.
-        Ces mots sont remplacés automatiquement : <code>{'{cliente}'}</code> <code>{'{boutique}'}</code>{' '}
-        <code>{'{recu}'}</code> <code>{'{montant}'}</code> <code>{'{interet}'}</code> <code>{'{zone}'}</code>
-      </p>
-      <Field label="Envoi du reçu"><textarea rows={3} value={f.msg_receipt} onChange={set('msg_receipt')} /></Field>
-      <Field label="Relance d'un client"><textarea rows={3} value={f.msg_client} onChange={set('msg_client')} /></Field>
-      <Field label="Relance d'un prospect"><textarea rows={3} value={f.msg_prospect} onChange={set('msg_prospect')} /></Field>
-      <Field label="Promotion livraison groupée (par zone)"><textarea rows={3} value={f.msg_promo} onChange={set('msg_promo')} /></Field>
-
-      <h4 className="sub">Alertes</h4>
-      <Field label="Alerter quand un client ou un prospect n'a pas donné de nouvelles depuis">
-        <select value={f.inactivity_days} onChange={set('inactivity_days')}>
-          <option value="30">30 jours</option>
-          <option value="60">60 jours</option>
-          <option value="90">90 jours</option>
-        </select>
-      </Field>
-      <button type="button" className="link muted" onClick={() => setF({ ...f, ...DEFAULT_MESSAGES })}>Revenir aux messages proposés</button>
-
+  const PAGES = {
+    plan: { title: 'Mon abonnement', icon: 'star', color: 'orange' },
+    vitrine: { title: 'Ma vitrine en ligne', icon: 'store', color: 'pink' },
+    shop: { title: 'Ma boutique', icon: 'store', color: 'blue' },
+    messages: { title: 'Messages WhatsApp', icon: 'chat', color: 'green' },
+    notif: { title: 'Notifications', icon: 'bell', color: 'red' },
+    alerts: { title: 'Alertes clients', icon: 'clock', color: 'violet' },
+    lang: { title: 'Langue', icon: 'globe', color: 'cyan' },
+    data: { title: 'Contacts et exports', icon: 'download', color: 'teal' },
+    account: { title: 'Mon compte', icon: 'user', color: 'gray' },
+    help: { title: 'Aide et confidentialité', icon: 'shield', color: 'indigo' },
+  };
+  const Row = ({ id, value, children }) => (
+    <button type="button" className="set-row" onClick={() => setPage(id)}>
+      <span className={'set-ico ' + PAGES[id].color}><Icon name={PAGES[id].icon} size={18} /></span>
+      <span className="set-label">{children || PAGES[id].title}</span>
+      {value != null && <span className="set-value">{value}</span>}
+      <span className="set-chev"><Icon name="chevron" size={18} /></span>
+    </button>
+  );
+  const saveBtn = (
+    <>
       <ErrorText>{err}</ErrorText>
       <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer</Button>
+    </>
+  );
 
-      <VitrineSettings />
+  if (page) {
+    return (
+      <Sheet title={PAGES[page].title} onClose={onClose}>
+        <button type="button" className="set-back" onClick={() => { setPage(null); setErr(''); }}><Icon name="back" size={18} /> Réglages</button>
+        <div className={'set-page page-' + page} onTouchStart={(e) => { const t = e.touches[0]; swipe.current = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) ? null : { x: t.clientX, y: t.clientY }; }}
+          onTouchEnd={(e) => {
+            const s0 = swipe.current;
+            swipe.current = null;
+            if (!s0) return;
+            const t = e.changedTouches[0];
+            if (t.clientX - s0.x > 70 && Math.abs(t.clientX - s0.x) > Math.abs(t.clientY - s0.y) * 2) { setPage(null); setErr(''); }
+          }}>
+          {page === 'plan' && <PlanCard />}
+          {page === 'vitrine' && <VitrineSettings />}
+          {page === 'shop' && (
+            <>
+              <p className="muted small">Ces informations sont affichées sur vos reçus.</p>
+              <Field label="Nom de l'entreprise"><input value={f.company} onChange={set('company')} /></Field>
+              <Field label="Téléphone"><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="Ex. 77 123 45 67" /></Field>
+              <Field label="Adresse"><input value={f.address} onChange={set('address')} placeholder="Ex. Marché Sandaga, Dakar" /></Field>
+              <Field label="Message en bas du reçu"><input value={f.receipt_note} onChange={set('receipt_note')} /></Field>
+              {saveBtn}
+            </>
+          )}
+          {page === 'messages' && (
+            <>
+              <p className="muted small">
+                Ces messages sont proposés quand vous écrivez à un client ; vous pouvez encore les modifier juste avant l'envoi.
+                Ces mots sont remplacés automatiquement : <code>{'{cliente}'}</code> <code>{'{boutique}'}</code>{' '}
+                <code>{'{recu}'}</code> <code>{'{montant}'}</code> <code>{'{interet}'}</code> <code>{'{zone}'}</code>
+              </p>
+              <Field label="Envoi du reçu"><textarea rows={3} value={f.msg_receipt} onChange={set('msg_receipt')} /></Field>
+              <Field label="Relance d'un client"><textarea rows={3} value={f.msg_client} onChange={set('msg_client')} /></Field>
+              <Field label="Relance d'un prospect"><textarea rows={3} value={f.msg_prospect} onChange={set('msg_prospect')} /></Field>
+              <Field label="Promotion livraison groupée (par zone)"><textarea rows={3} value={f.msg_promo} onChange={set('msg_promo')} /></Field>
+              <button type="button" className="link muted" onClick={() => setF({ ...f, ...DEFAULT_MESSAGES })}>Revenir aux messages proposés</button>
+              {saveBtn}
+            </>
+          )}
+          {page === 'notif' && <NotificationSettings />}
+          {page === 'alerts' && (
+            <>
+              <Field label="Alerter quand un client ou un prospect n'a pas donné de nouvelles depuis">
+                <select value={f.inactivity_days} onChange={set('inactivity_days')}>
+                  <option value="30">30 jours</option>
+                  <option value="60">60 jours</option>
+                  <option value="90">90 jours</option>
+                </select>
+              </Field>
+              {saveBtn}
+            </>
+          )}
+          {page === 'lang' && <LangPicker />}
+          {page === 'data' && (
+            <>
+              <h4 className="sub">Contacts des clients</h4>
+              <Button block icon="contact" onClick={async () => {
+                const n = await saveContacts(customers, shop && shop.company);
+                if (n) toast(n + ' contact(s) prêts : ouvrez le fichier pour les ajouter au téléphone');
+                else toast('Aucun client avec un numéro');
+              }}>Enregistrer tous les clients dans mon téléphone</Button>
+              <h4 className="sub">Exporter vers Excel</h4>
+              <div className="grid2">
+                <Button icon="download" onClick={() => exportSales(sales, 6)}>Ventes (6 mois)</Button>
+                <Button icon="download" onClick={() => exportProducts(products)}>Stock</Button>
+              </div>
+            </>
+          )}
+          {page === 'account' && (
+            <>
+              <AccountSettings />
+              <Button block icon="logout" onClick={() => sb.auth.signOut()}>Se déconnecter</Button>
+            </>
+          )}
+          {page === 'help' && (
+            <div className="set-group">
+              <a className="set-row" href={waLink(PRO_WHATSAPP, 'Bonjour Madeyla, j\'ai une question sur Yaltis.')} target="_blank" rel="noopener noreferrer">
+                <span className="set-ico green"><Icon name="chat" size={18} /></span><span className="set-label">Écrire à Madeyla sur WhatsApp</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
+              </a>
+              <a className="set-row" href={'mailto:' + PRO_EMAIL}>
+                <span className="set-ico blue"><Icon name="mail" size={18} /></span><span className="set-label">{PRO_EMAIL}</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
+              </a>
+              <a className="set-row" href="./confidentialite.html" target="_blank" rel="noopener">
+                <span className="set-ico indigo"><Icon name="shield" size={18} /></span><span className="set-label">Confidentialité</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
+              </a>
+              <a className="set-row" href="./conditions.html" target="_blank" rel="noopener">
+                <span className="set-ico gray"><Icon name="check" size={18} /></span><span className="set-label">Conditions d'utilisation</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
+              </a>
+              <a className="set-row" href="./supprimer-compte.html" target="_blank" rel="noopener">
+                <span className="set-ico red"><Icon name="trash" size={18} /></span><span className="set-label">Supprimer mon compte</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
+              </a>
+            </div>
+          )}
+        </div>
+      </Sheet>
+    );
+  }
 
-      <h4 className="sub">Contacts des clients</h4>
-      <Button block icon="contact" onClick={async () => {
-        const n = await saveContacts(customers, shop && shop.company);
-        if (n) toast(n + ' contact(s) prêts : ouvrez le fichier pour les ajouter au téléphone');
-        else toast('Aucun client avec un numéro');
-      }}>Enregistrer tous les clients dans mon téléphone</Button>
-
-      <h4 className="sub">Exporter vers Excel</h4>
-      <div className="grid2">
-        <Button icon="download" onClick={() => exportSales(sales, 6)}>Ventes (6 mois)</Button>
-        <Button icon="download" onClick={() => exportProducts(products)}>Stock</Button>
+  return (
+    <Sheet title="Réglages" onClose={onClose}>
+      <div className="set-group">
+        <button type="button" className="set-profile" onClick={() => setPage('account')}>
+          <span className="set-avatar" data-notr>{initials}</span>
+          <span className="set-pinfo">
+            <b data-notr>{(shop && shop.company) || 'Ma boutique'}</b>
+            <small data-notr>{showMail ? email : maskMail(email)}</small>
+          </span>
+          <span className="set-chev"><Icon name="chevron" size={18} /></span>
+        </button>
+        <button type="button" className="set-row slim" onClick={() => setShowMail(!showMail)}>
+          <span className="set-label muted">{showMail ? 'Cacher mes coordonnées' : 'Afficher mes coordonnées'}</span>
+          <Icon name={showMail ? 'eyeoff' : 'eye'} size={18} />
+        </button>
       </div>
 
-      <NotificationSettings />
-      <h4 className="sub">Compte</h4>
-      <AccountSettings />
-      <Button block icon="logout" onClick={() => sb.auth.signOut()}>Se déconnecter</Button>
-      <div className="legal-links">
-        <a href="./confidentialite.html" target="_blank" rel="noopener">Confidentialité</a>
-        <a href="./conditions.html" target="_blank" rel="noopener">Conditions d'utilisation</a>
-        <a href="./supprimer-compte.html" target="_blank" rel="noopener">Supprimer mon compte</a>
+      {(!info.active || (info.plan === 'trial' && info.daysLeft <= 3)) && (
+        <div className="set-group">
+          <button type="button" className="set-row" onClick={() => setPage('plan')}>
+            <span className="set-label">{!info.active ? 'Abonnement terminé : choisir Pro ou Premium' : 'Fin de l\'essai bientôt'}</span>
+            <span className="set-badge">1</span>
+            <span className="set-chev"><Icon name="chevron" size={18} /></span>
+          </button>
+        </div>
+      )}
+
+      <div className="set-group">
+        <Row id="plan" value={planValue}>Abonnement</Row>
+        <Row id="vitrine" value={vitrineState}>Vitrine</Row>
       </div>
+      <div className="set-group">
+        <Row id="shop" />
+        <Row id="messages" />
+        <Row id="notif" value={notifOn ? 'Oui' : 'Non'} />
+        <Row id="alerts" value={f.inactivity_days + ' j'} />
+      </div>
+      <div className="set-group">
+        <Row id="lang" value={langInfo().label} />
+        <Row id="data" />
+      </div>
+      <div className="set-group">
+        <Row id="account" />
+        <Row id="help" />
+      </div>
+      <div className="set-group">
+        <button type="button" className="set-row danger" onClick={() => sb.auth.signOut()}>
+          <span className="set-label">Se déconnecter</span>
+        </button>
+      </div>
+      <p className="set-foot" data-notr>Yaltis by Madeyla · Chaque client compte</p>
     </Sheet>
   );
 }
@@ -453,6 +588,44 @@ export function Shell() {
     } catch (e) { /* adresse illisible */ }
     return 'sale';
   });
+  // Glisser le doigt à gauche / à droite pour passer d'un onglet à l'autre
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const [slide, setSlide] = useState(null);
+  const touch = useRef(null);
+  function onTouchStart(e) {
+    const t = e.touches[0];
+    // pas de glissement d'onglet depuis un champ ou une zone qui défile de côté
+    let el = e.target;
+    while (el && el !== e.currentTarget) {
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (el.scrollWidth > el.clientWidth + 4 && getComputedStyle(el).overflowX !== 'visible')) { touch.current = null; return; }
+      el = el.parentElement;
+    }
+    touch.current = { x: t.clientX, y: t.clientY, at: Date.now() };
+  }
+  function onTouchEnd(e) {
+    const s0 = touch.current;
+    touch.current = null;
+    if (!s0) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - s0.x;
+    const dy = t.clientY - s0.y;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - s0.at > 800) return;
+    // glisser vers la droite sur une fiche (client, boutique...) = bouton Retour
+    if (dx > 0) {
+      const back = e.currentTarget.querySelector('button.back');
+      if (back) { back.click(); return; }
+    }
+    const ids = tabsRef.current.map((x) => x.id);
+    const i = ids.indexOf(tabRef.current);
+    const next = dx < 0 ? ids[i + 1] : ids[i - 1];
+    if (!next) return;
+    setSlide(dx < 0 ? 'left' : 'right');
+    setIntent(null);
+    setTab(next);
+  }
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return undefined;
     const onMsg = (e) => { if (e.data && e.data.type === 'yak-open-tab') setTab(e.data.tab); };
@@ -489,7 +662,7 @@ export function Shell() {
       <header className="top">
         <div className="brand" data-notr>
           <img className="brand-logo" src="./icon.svg" alt="" width="34" height="34" />
-          <strong>Yakodiay</strong>
+          <strong>Yaltis</strong>
           <span>{(shop && shop.company) || '…'}</span>
         </div>
         <div className="top-right">
@@ -508,7 +681,7 @@ export function Shell() {
           <Icon name="clock" size={16} /> Essai gratuit : {plural(plan.daysLeft, 'jour restant', 'jours restants')} · Choisir un abonnement
         </button>
       )}
-      <main className="screen" key={tab}>
+      <main className={"screen" + (slide ? " slide-" + slide : "")} key={tab} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {!loaded ? (
           <div className="loading"><span className="spinner dark" /> Chargement de votre boutique…</div>
         ) : !plan.active && !isAdmin ? (
@@ -527,7 +700,7 @@ export function Shell() {
 
       {(plan.active || isAdmin || !loaded) && <nav className="tabs" aria-label="Navigation principale" style={{ gridTemplateColumns: 'repeat(' + tabs.length + ', 1fr)' }}>
         {tabs.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => { setIntent(null); setTab(t.id); }} aria-current={tab === t.id ? 'page' : undefined}>
+          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => { setIntent(null); setSlide(null); setTab(t.id); }} aria-current={tab === t.id ? 'page' : undefined}>
             <Icon name={t.icon} size={22} />
             <span>{t.label}</span>
             {t.id === 'clients' && badge > 0 && <b className="badge" aria-label={badge + ' alertes'}>{badge > 99 ? '99+' : badge}</b>}

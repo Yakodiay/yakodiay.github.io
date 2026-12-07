@@ -4,7 +4,7 @@ import { todayIso } from './format.js';
 const esc = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\r?\n/g, '\\n');
 
 function vcard(c, shopName) {
-  const note = ['Client ' + (shopName || 'Yakodiay'), c.zone, c.address].filter(Boolean).join(' - ');
+  const note = ['Client ' + (shopName || 'Yaltis'), c.zone, c.address].filter(Boolean).join(' - ');
   return [
     'BEGIN:VCARD',
     'VERSION:3.0',

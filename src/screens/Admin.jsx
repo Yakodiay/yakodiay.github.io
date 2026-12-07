@@ -53,7 +53,7 @@ function PlanAdmin({ shop }) {
   );
 }
 
-function ShopDetail({ shop, onBack }) {
+function ShopDetail({ shop, onBack, onDeleted }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -88,7 +88,7 @@ function ShopDetail({ shop, onBack }) {
         <div className="icon-actions">
           {shop.shop_phone && (
             <a className="btn small whatsapp" target="_blank" rel="noopener noreferrer"
-              href={waLink(shop.shop_phone, 'Bonjour ' + (shop.shop_name || '') + ", c'est Mouhamed de Yakodiay. Comment se passe l'utilisation de l'application ? Je peux vous aider à la prendre en main.")}>
+              href={waLink(shop.shop_phone, 'Bonjour ' + (shop.shop_name || '') + ", c'est Yaltis by Madeyla. Comment se passe l'utilisation de l'application ? Je peux vous aider à la prendre en main.")}>
               <Icon name="chat" size={16} /> WhatsApp
             </a>
           )}
@@ -134,11 +134,50 @@ function ShopDetail({ shop, onBack }) {
           <p className="muted small">Par respect pour les boutiques, vous ne voyez ni leurs montants de vente, ni leurs clients, ni le détail de leurs ventes : seulement leur niveau d'activité.</p>
         </>
       )}
+      <DeleteShop shop={shop} onDeleted={onDeleted} />
     </div>
   );
 }
 
+// Supprimer une boutique dont on n'a plus besoin (compte et toutes ses données)
+function DeleteShop({ shop, onDeleted }) {
+  const [open, setOpen] = useState(false);
+  const [word, setWord] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const name = shop.shop_name || shop.email || 'cette boutique';
+  async function del() {
+    setBusy(true);
+    setErr('');
+    const { error } = await sb.rpc('admin_delete_shop', { p_shop: shop.shop_id });
+    setBusy(false);
+    if (error) return setErr(errMsg(error));
+    onDeleted(name);
+  }
+  return (
+    <Card>
+      {!open ? (
+        <Button block variant="danger-ghost" icon="trash" onClick={() => setOpen(true)}>Supprimer cette boutique</Button>
+      ) : (
+        <div className="delete-shop">
+          <p><b>Supprimer « {name} » ?</b></p>
+          <p className="muted small">Son compte et toutes ses données (produits, ventes, clients, prospects, équipe) seront effacés définitivement. Cette action ne peut pas être annulée.</p>
+          <Field label="Pour confirmer, écrivez SUPPRIMER">
+            <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="SUPPRIMER" autoCapitalize="characters" />
+          </Field>
+          <ErrorText>{err}</ErrorText>
+          <div className="grid2">
+            <Button onClick={() => { setOpen(false); setWord(''); setErr(''); }}>Annuler</Button>
+            <Button variant="danger" icon="trash" busy={busy} disabled={word.trim().toUpperCase() !== 'SUPPRIMER'} onClick={del}>Supprimer</Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function Shops() {
+  const toast = useToast();
   const [open, setOpen] = useState(null);
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
@@ -161,7 +200,7 @@ function Shops() {
     return (rows || []).filter((s) => !t || (s.shop_name + ' ' + s.shop_email + ' ' + s.shop_phone).toLowerCase().includes(t));
   }, [rows, q]);
 
-  if (open) return <ShopDetail shop={open} onBack={() => { setOpen(null); load(); }} />;
+  if (open) return <ShopDetail shop={open} onBack={() => { setOpen(null); load(); }} onDeleted={(n) => { toast('Boutique « ' + n + ' » supprimée'); setOpen(null); load(); }} />;
   if (!rows) return <Card>{err ? <ErrorText>{err}</ErrorText> : <div className="loading"><span className="spinner dark" /> Chargement…</div>}</Card>;
 
   const week = rows.filter((s) => activity(s).label === 'Active').length;
@@ -273,7 +312,7 @@ function Leads() {
 
   return (
     <div className="stack-lg">
-      <Card title="Prospection Yakodiay">
+      <Card title="Prospection Yaltis">
         <div className="kpis">
           <div className="kpi"><div className="v">{rows.length - count('client') - count('perdu')}</div><div className="l">En cours</div></div>
           <div className={'kpi' + (due ? ' warn' : '')}><div className="v">{due}</div><div className="l">À relancer aujourd'hui</div></div>
@@ -304,7 +343,7 @@ function Leads() {
             <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer</Button>
             {f.phone && (
               <a className="btn whatsapp block" target="_blank" rel="noopener noreferrer"
-                href={waLink(f.phone, 'Bonjour ' + (f.contact || '') + ', je suis Mouhamed de Yakodiay, l\'application de caisse et de suivi des clients pour les boutiques. Puis-je vous montrer comment elle fonctionne ?')}>
+                href={waLink(f.phone, 'Bonjour ' + (f.contact || '') + ', je vous écris de la part de Yaltis by Madeyla, l\'application de caisse et de suivi des clients pour les boutiques. Puis-je vous montrer comment elle fonctionne ?')}>
                 <Icon name="chat" size={18} /> Écrire sur WhatsApp
               </a>
             )}
