@@ -145,7 +145,7 @@ function DeleteShop({ shop, onDeleted }) {
   const [word, setWord] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const name = shop.shop_name || shop.email || 'cette boutique';
+  const name = shop.shop_name || shop.shop_email || 'cette boutique';
   async function del() {
     setBusy(true);
     setErr('');

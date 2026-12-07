@@ -24,3 +24,6 @@ begin
 end $$;
 revoke execute on function public.admin_delete_shop(uuid) from public, anon;
 grant execute on function public.admin_delete_shop(uuid) to authenticated;
+
+-- Recharge la liste des fonctions pour que le site les trouve tout de suite
+notify pgrst, 'reload schema';
