@@ -276,6 +276,11 @@ function AccountSettings() {
 }
 
 function PlanCard() {
+  const { me } = useShop();
+  return me && me.role === 'staff' ? null : <PlanCardOwner />;
+}
+
+function PlanCardOwner() {
   const { shop } = useShop();
   const info = planInfo(shop);
   const [code, setCode] = useState('');
@@ -339,7 +344,18 @@ function PlanCard() {
 
 // Essai ou abonnement terminé : on garde les données, mais on ne peut plus vendre
 function Paywall({ onSettings }) {
-  const info = planInfo(useShop().shop);
+  const { shop, me } = useShop();
+  const info = planInfo(shop);
+  if (me && me.role === 'staff') {
+    return (
+      <div className="paywall">
+        <div className="paywall-icon"><Icon name="lock" size={30} /></div>
+        <h2>L'abonnement de la boutique est terminé</h2>
+        <p className="muted">Seul le chef d'entreprise peut renouveler l'abonnement. Prévenez-le : dès qu'il aura payé, vous pourrez de nouveau vendre. Toutes les ventes sont gardées.</p>
+        <Button block icon="logout" onClick={() => sb.auth.signOut()}>Se déconnecter</Button>
+      </div>
+    );
+  }
   return (
     <div className="paywall">
       <div className="paywall-icon"><Icon name="lock" size={30} /></div>
@@ -775,7 +791,7 @@ export function Shell() {
         </div>
       </header>
 
-      {loaded && !isAdmin && plan.active && plan.plan === 'trial' && plan.daysLeft <= 3 && (
+      {loaded && !isAdmin && !(me && me.role === 'staff') && plan.active && plan.plan === 'trial' && plan.daysLeft <= 3 && (
         <button className="trial-banner" onClick={() => setSettings(true)}>
           <Icon name="clock" size={16} /> Essai gratuit : {plural(plan.daysLeft, 'jour restant', 'jours restants')} · Choisir un abonnement
         </button>
