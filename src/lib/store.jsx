@@ -38,6 +38,28 @@ async function fetchAllSales() {
   return out;
 }
 
+// Stock par vendeur : chacun voit SON stock (p.stock) ; le chef voit aussi celui de toute l'équipe (p.holders)
+const PRODUCT_COLS = 'id, shop_id, name, price, barcode, photo, low_stock, archived, created_at, updated_at';
+async function loadProducts(me) {
+  const view = await sb.rpc('stock_view');
+  if (view.error) {
+    // base pas encore mise à jour : ancien fonctionnement (un seul stock)
+    return q(sb.from('products').select('*').eq('archived', false).order('name'));
+  }
+  const rows = view.data || [];
+  const products = await q(sb.from('products').select(PRODUCT_COLS).eq('archived', false).order('name'));
+  const mine = me && me.role === 'staff' ? me.staffId : null;
+  const by = {};
+  rows.forEach((r) => { (by[r.product_id] = by[r.product_id] || []).push(r); });
+  return products.map((p) => {
+    const list = by[p.id] || [];
+    const unlimited = list.some((r) => r.unlimited);
+    const own = list.find((r) => (r.staff_id || null) === mine && !r.unlimited);
+    const holders = unlimited ? [] : list.filter((r) => !r.unlimited).map((r) => ({ staff_id: r.staff_id || null, name: r.holder, qty: r.qty }));
+    return { ...p, stock: unlimited ? null : own ? own.qty : 0, holders };
+  });
+}
+
 export function ShopProvider({ user, children }) {
   const cacheKey = 'yak2_cache_' + user.id;
   const pendingKey = 'yak2_pending_' + user.id;
@@ -49,6 +71,8 @@ export function ShopProvider({ user, children }) {
       return EMPTY;
     }
   });
+  const meRef = useRef(null);
+  meRef.current = data && data.me;
   const [loaded, setLoaded] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [sync, setSync] = useState('syncing'); // ok | syncing | offline | error
@@ -106,7 +130,7 @@ export function ShopProvider({ user, children }) {
           );
         }
         const [products, customers, prospects, staff, sales, moves, payments] = await Promise.all([
-          q(sb.from('products').select('*').eq('archived', false).order('name')),
+          loadProducts(me),
           q(sb.from('customers').select('*').order('created_at')),
           q(sb.from('prospects').select('*').order('created_at')),
           q(sb.from('staff').select('*').order('created_at')).then((rows) => rows.map(({ pin_hash, ...r }) => r)),
@@ -279,17 +303,24 @@ export function ShopProvider({ user, children }) {
         after(() => q(sb.rpc('record_payment', { p_customer_id: customerId, p_amount: amount, p_method: method }))),
       setDelivery: (saleId, status) => after(() => q(sb.rpc('set_delivery_status', { p_sale_id: saleId, p_status: status }))),
       addProduct: (p) =>
-        after(() =>
-          q(
+        after(async () => {
+          const row = await q(
             sb.from('products').insert({
               name: p.name,
               price: p.price,
               barcode: p.barcode || null,
               photo: p.photo || null,
               stock: p.stock,
-            }),
-          ),
-        ),
+            }).select('id').single(),
+          );
+          // un vendeur range la quantité saisie dans SON stock
+          if (meRef.current && meRef.current.role === 'staff' && p.stock != null && row && row.id) {
+            await q(sb.rpc('set_stock', { p_product_id: row.id, p_stock: p.stock }));
+          }
+          return row;
+        }),
+      transferStock: (productId, staffId, qty) =>
+        after(() => q(sb.rpc('transfer_stock', { p_product_id: productId, p_staff_id: staffId, p_qty: qty }))),
       async updateProduct(id, p, stockChanged) {
         await q(
           sb

@@ -4,11 +4,41 @@ import { errMsg, fmt, fmtDate, fmtTime, imageToDataUrl, plural } from '../lib/fo
 import { Button, Card, Empty, ErrorText, Field, Icon, Thumb, useToast } from '../components/ui.jsx';
 import { Scanner } from '../components/Scanner.jsx';
 
-const MOVE_LABEL = { initial: 'Stock initial', vente: 'Vente', reassort: 'Réapprovisionnement', annulation: 'Annulation', correction: 'Correction' };
+const MOVE_LABEL = { initial: 'Stock initial', vente: 'Vente', reassort: 'Réapprovisionnement', annulation: 'Annulation', correction: 'Correction', transfert: 'Transfert' };
 const blank = { name: '', price: '', barcode: '', stock: '', photo: '' };
 
 export function Products() {
-  const { products, moves, actions, shop } = useShop();
+  const { products, moves, actions, shop, me, staff } = useShop();
+  const isStaff = !!(me && me.role === 'staff');
+  const sellers = (staff || []).filter((x) => x.active !== false && x.user_id);
+  const [tr, setTr] = useState({ product: '', seller: '', qty: '' });
+  const [trErr, setTrErr] = useState('');
+  const [trBusy, setTrBusy] = useState('');
+  async function transfer(sign) {
+    const prod = products.find((p) => p.id === (tr.product || (finite[0] && finite[0].id)));
+    const sel = tr.seller || (sellers[0] && sellers[0].id);
+    const qty = parseInt(tr.qty, 10);
+    if (!prod) return setTrErr('Choisissez un produit.');
+    if (!sel) return setTrErr('Choisissez un vendeur.');
+    if (!(qty > 0)) return setTrErr('Saisissez une quantité supérieure à 0.');
+    setTrBusy(sign > 0 ? 'give' : 'take'); setTrErr('');
+    try {
+      await actions.transferStock(prod.id, sel, sign * qty);
+      const who = (sellers.find((x) => x.id === sel) || {}).name || 'le vendeur';
+      toast(sign > 0 ? qty + ' ' + prod.name + ' donné(s) à ' + who : qty + ' ' + prod.name + ' repris à ' + who);
+      setTr({ ...tr, qty: '' });
+    } catch (e) { setTrErr(errMsg(e)); }
+    setTrBusy('');
+  }
+  const finite = products.filter((p) => p.stock != null);
+  const stockLine = (p) => {
+    if (p.stock == null) return 'Stock illimité';
+    const team = (p.holders || []).filter((h) => (isStaff ? !h.staff_id : h.staff_id));
+    let t = (isStaff || team.length ? 'Mon stock : ' : 'Stock : ') + p.stock + (p.stock <= p.low_stock ? ' (faible)' : '');
+    if (isStaff && team.length) t += ' · Chef : ' + team[0].qty;
+    if (!isStaff && team.length) t += ' · Équipe : ' + team.reduce((a, h) => a + h.qty, 0);
+    return t;
+  };
   const toast = useToast();
   const [f, setF] = useState(blank);
   const [editing, setEditing] = useState(null);
@@ -119,7 +149,7 @@ export function Products() {
                 <input type="number" inputMode="numeric" min="1" step="50" value={f.price} onChange={set('price')} placeholder="Ex. 1500" />
               </label>
               <label className="lf">
-                <span>Stock</span>
+                <span>{isStaff ? 'Mon stock' : 'Stock'}</span>
                 <input type="number" inputMode="numeric" min="0" step="1" value={f.stock} onChange={set('stock')} placeholder="Illimité" />
               </label>
             </div>
@@ -172,9 +202,16 @@ export function Products() {
                 <div className="muted small">
                   {p.barcode || 'Sans code-barres'} ·{' '}
                   <span className={p.stock != null && p.stock <= 0 ? 'bad' : p.stock != null && p.stock <= p.low_stock ? 'warn' : ''}>
-                    {p.stock == null ? 'Stock illimité' : 'Stock : ' + p.stock + (p.stock <= p.low_stock ? ' (faible)' : '')}
+                    {stockLine(p)}
                   </span>
                 </div>
+                {!isStaff && p.stock != null && (p.holders || []).some((h) => h.staff_id) && (
+                  <div className="holders" data-notr>
+                    {(p.holders || []).filter((h) => h.staff_id).map((h) => (
+                      <span key={h.staff_id} className={'holder' + (h.qty <= 0 ? ' out' : '')}>{h.name} : {h.qty}</span>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="pm">
                 <div className="b">{fmt(p.price)}</div>
@@ -193,15 +230,58 @@ export function Products() {
           <Field label="Produit">
             <select value={restockId} onChange={(e) => setRestockId(e.target.value)}>
               {products.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}{p.stock == null ? ' (illimité)' : ' (stock ' + p.stock + ')'}</option>
+                <option key={p.id} value={p.id}>{p.name}{p.stock == null ? ' (illimité)' : (isStaff ? ' (mon stock ' : ' (stock ') + p.stock + ')'}</option>
               ))}
             </select>
           </Field>
-          <Field label="Quantité reçue">
+          <Field label={isStaff ? 'Quantité à ajouter à mon stock' : 'Quantité reçue'}>
             <input type="number" inputMode="numeric" min="1" step="1" value={restockQty} onChange={(e) => setRestockQty(e.target.value)} placeholder="Ex. 20" />
           </Field>
           <ErrorText>{restockErr}</ErrorText>
           <Button block icon="plus" onClick={restock}>Ajouter au stock</Button>
+        </Card>
+      )}
+
+      {!isStaff && (
+        <Card collapsible title="Stock de l'équipe" icon="users" tone="violet">
+          <label className="switch-row">
+            <span className="grow">
+              <b>Montrer mon stock aux vendeurs</b>
+              <span className="muted small">Ils voient alors votre stock en plus du leur. Ils ne voient jamais celui des autres vendeurs.</span>
+            </span>
+            <input type="checkbox" className="switch" checked={!!(shop && shop.share_stock)} onChange={(e) => actions.updateShop({ share_stock: e.target.checked }).then(() => toast(e.target.checked ? 'Votre stock est visible par l\'équipe' : 'Votre stock est caché à l\'équipe')).catch((x) => toast(errMsg(x)))} />
+          </label>
+          {!sellers.length ? (
+            <Empty>Ajoutez des vendeurs (Réglages → Équipe) pour leur donner du stock.</Empty>
+          ) : !finite.length ? (
+            <Empty>Aucun produit avec un stock suivi.</Empty>
+          ) : (
+            <>
+              <p className="muted small">Donnez du stock à un vendeur (il est retiré du vôtre), ou reprenez-en.</p>
+              <Field label="Produit">
+                <select value={tr.product || finite[0].id} onChange={(e) => setTr({ ...tr, product: e.target.value })}>
+                  {finite.map((p) => <option key={p.id} value={p.id}>{p.name} (mon stock {p.stock})</option>)}
+                </select>
+              </Field>
+              <Field label="Vendeur">
+                <select value={tr.seller || sellers[0].id} onChange={(e) => setTr({ ...tr, seller: e.target.value })}>
+                  {sellers.map((x) => {
+                    const pid = tr.product || finite[0].id;
+                    const h = ((products.find((p) => p.id === pid) || {}).holders || []).find((y) => y.staff_id === x.id);
+                    return <option key={x.id} value={x.id}>{x.name} (stock {h ? h.qty : 0})</option>;
+                  })}
+                </select>
+              </Field>
+              <Field label="Quantité">
+                <input type="number" inputMode="numeric" min="1" step="1" value={tr.qty} onChange={(e) => setTr({ ...tr, qty: e.target.value })} placeholder="Ex. 10" />
+              </Field>
+              <ErrorText>{trErr}</ErrorText>
+              <div className="row-btns">
+                <Button variant="primary" icon="share" busy={trBusy === 'give'} onClick={() => transfer(1)}>Donner</Button>
+                <Button icon="refresh" busy={trBusy === 'take'} onClick={() => transfer(-1)}>Reprendre</Button>
+              </div>
+            </>
+          )}
         </Card>
       )}
 

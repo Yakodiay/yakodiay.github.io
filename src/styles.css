@@ -1120,3 +1120,13 @@ input.switch:checked::after { transform: translateX(20px); }
 .by-small { font-size: .62em; font-weight: 500; font-style: normal; letter-spacing: .3px; opacity: .75; margin-left: 3px; }
 
 .req-banner { background: linear-gradient(135deg, #fce7f3, #ede9fe); color: #6d28d9; }
+
+/* Stock par vendeur */
+.switch-row { display: flex; align-items: center; gap: 12px; padding: 4px 0 12px; cursor: pointer; }
+.switch-row .grow { display: flex; flex-direction: column; gap: 2px; }
+.switch-row input.switch { width: 46px !important; min-width: 46px; height: 26px !important; min-height: 0; padding: 0 !important; border: 0 !important; border-radius: 13px !important; box-shadow: none; }
+.row-btns { display: flex; gap: 10px; }
+.row-btns > * { flex: 1; }
+.holders { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.holder { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #ede9fe; color: #5b21b6; }
+.holder.out { background: #fee2e2; color: #b91c1c; }
