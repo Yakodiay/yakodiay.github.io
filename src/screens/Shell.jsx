@@ -51,7 +51,7 @@ function NotificationSettings() {
         <>
           <p className="muted small">Choisissez les notifications à recevoir sur ce téléphone :</p>
           <div className="notif-list">
-            {NOTIF_CATS.filter((c) => (!c.admin || isAdmin) && !(isStaff && c.id === 'sales')).map((c) => (
+            {NOTIF_CATS.filter((c) => (!c.admin || isAdmin)).map((c) => (
               <label className="notif-row" key={c.id}>
                 <span className="notif-ico"><Icon name={c.icon} size={18} /></span>
                 <span className="notif-txt"><b>{c.label}</b><small>{c.desc}</small></span>
@@ -627,8 +627,8 @@ function Settings({ onClose, unread }) {
 export function Shell() {
   const { shop, sync, loaded, pending, isAdmin, me } = useShop();
   const plan = planInfo(shop);
-  // la Synthèse est réservée au chef d'entreprise ; « Pro Max » aux créateurs de Yaltris
-  const baseTabs = me && me.role === 'staff' ? TABS.filter((t) => t.id !== 'sales') : TABS;
+  // le vendeur a sa propre synthèse ; le chef voit celle de toute l'équipe ; « Pro Max » aux créateurs de Yaltris
+  const baseTabs = me && me.role === 'staff' ? TABS.map((t) => (t.id === 'sales' ? { ...t, label: 'Ma synthèse' } : t)) : TABS;
   const tabs = isAdmin ? [...baseTabs, { id: 'admin', label: 'Pro Max', icon: 'shield' }] : baseTabs;
   const alerts = useClientAlerts();
   const badge = alerts.late + alerts.inactive + alerts.prospects + alerts.toDeliver;
@@ -670,7 +670,6 @@ export function Shell() {
     document.addEventListener('visibilitychange', check);
     return () => { stop = true; clearInterval(t); document.removeEventListener('visibilitychange', check); window.removeEventListener('yak-feedback-read', onRead); };
   }, [loaded, tab]);
-  useEffect(() => { if (me && me.role === 'staff' && tab === 'sales') setTab('sale'); }, [me, tab]);
   // Glisser le doigt à gauche / à droite pour passer d'un onglet à l'autre
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;

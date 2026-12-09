@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, paymentLabel, prettyPhone, receiptNo, todayIso, waLink } from '../lib/format.js';
 import { remainingOf } from '../lib/clients.js';
-import { buildReceiptPdf, downloadFile, shareReceipt } from '../lib/receipt.js';
+import { buildReceiptPdf, downloadFile, shareReceipt, uploadReceipt } from '../lib/receipt.js';
 import { ErrorText, Icon, Pill, Sheet, useToast } from './ui.jsx';
 import { CancelItems } from './CancelItems.jsx';
 
@@ -42,8 +42,26 @@ export function ReceiptSheet({ sale: initial, onClose }) {
     if (rest > 0) parts.push('Reste à payer : ' + fmt(rest) + (sale.due_date ? ' avant le ' + fmtIso(sale.due_date) : ''));
     return parts.join('\n');
   }
+  // Le reçu PDF est préparé et mis en ligne dès l'ouverture : un seul bouton l'envoie au client.
+  const canSend = !sale.pending && !cancelled && !!sale.customer_phone;
+  const version = [sale.id, sale.total, sale.discount, sale.goodwill, sale.status, rest].join('|');
+  const [pdfUrl, setPdfUrl] = useState('');
+  const [pdfState, setPdfState] = useState('idle');
+  useEffect(() => {
+    if (!canSend) return undefined;
+    let alive = true;
+    setPdfState('busy'); setPdfUrl('');
+    uploadReceipt(sale, shop)
+      .then((u) => { if (alive) { setPdfUrl(u); setPdfState('ready'); } })
+      .catch(() => { if (alive) setPdfState('failed'); });
+    return () => { alive = false; };
+  }, [version, canSend]); // eslint-disable-line react-hooks/exhaustive-deps
   function sendToClient() {
-    window.open(waLink(sale.customer_phone, receiptText()), '_blank', 'noopener');
+    const seller = '\nVendeur : ' + (sale.staff_name || "Chef d'entreprise");
+    const text = pdfUrl
+      ? message + seller + '\n\n🧾 Votre reçu ' + receiptNo(sale) + ' (PDF) : ' + pdfUrl
+      : receiptText() + seller;
+    window.open(waLink(sale.customer_phone, text), '_blank', 'noopener');
   }
   async function send() {
     setBusy('share');
@@ -72,7 +90,7 @@ export function ReceiptSheet({ sale: initial, onClose }) {
         </div>
         <div className="receipt-meta">
           <span>Client : <b>{sale.customer_name}</b>{sale.customer_phone ? ' · ' + prettyPhone(sale.customer_phone) : ''}</span>
-          {sale.staff_name && <span>Vendeur : {sale.staff_name}</span>}
+          <span>Vendeur : {sale.staff_name || "Chef d'entreprise"}</span>
           <span>Paiement : {paymentLabel(sale.payment_method)}</span>
         </div>
         <div className="receipt-lines">
@@ -116,14 +134,15 @@ export function ReceiptSheet({ sale: initial, onClose }) {
         )}
       </div>
       <ErrorText>{err}</ErrorText>
-      {!sale.pending && !cancelled && sale.customer_phone && (
-        <button className="btn whatsapp block" onClick={sendToClient}>
-          <Icon name="chat" size={18} /> Envoyer le reçu à {prettyPhone(sale.customer_phone)}
+      {canSend && (
+        <button className="btn whatsapp block" onClick={sendToClient} disabled={pdfState === 'busy'}>
+          {pdfState === 'busy' ? <><span className="spinner" /> Préparation du reçu PDF…</> : <><Icon name="chat" size={18} /> Envoyer le reçu PDF à {prettyPhone(sale.customer_phone)}</>}
         </button>
       )}
-      {!sale.pending && !cancelled && (
-        <button className={'btn block' + (sale.customer_phone ? '' : ' whatsapp')} onClick={send} disabled={busy === 'share'}>
-          {busy === 'share' ? <span className="spinner" /> : <Icon name={sale.customer_phone ? 'download' : 'chat'} size={18} />} {sale.customer_phone ? 'Partager le reçu en PDF' : 'Envoyer le reçu PDF sur WhatsApp'}
+      {canSend && pdfState === 'failed' && <p className="muted small center">Le PDF n'a pas pu être mis en ligne : le reçu sera envoyé en texte.</p>}
+      {!sale.pending && !cancelled && !sale.customer_phone && (
+        <button className="btn block whatsapp" onClick={send} disabled={busy === 'share'}>
+          {busy === 'share' ? <span className="spinner" /> : <Icon name="chat" size={18} />} Envoyer le reçu PDF sur WhatsApp
         </button>
       )}
       {!sale.pending && (

@@ -202,9 +202,23 @@ export function Team({ open = true }) {
   );
 }
 
+const OWNER_KEY = 'chef';
+const sellerKey = (s) => s.staff_id || OWNER_KEY;
+const sellerLabel = (s) => (s.staff_id ? s.staff_name || 'Vendeur' : "Chef d'entreprise");
+
 export function Summary({ openReceipt }) {
-  const { sales, customers, pending, actions, me } = useShop();
+  const { sales: allSales, customers, pending, actions, me, staff } = useShop();
   const isStaff = me && me.role === 'staff';
+  const [seller, setSeller] = useState('all');
+  // le vendeur ne reçoit que ses propres ventes ; le chef peut filtrer par vendeur
+  const sales = useMemo(() => (isStaff || seller === 'all' ? allSales : allSales.filter((s) => sellerKey(s) === seller)), [allSales, seller, isStaff]);
+  const sellers = useMemo(() => {
+    const m = new Map([[OWNER_KEY, "Chef d'entreprise"]]);
+    (staff || []).forEach((x) => m.set(x.id, x.name));
+    allSales.forEach((s) => { if (!m.has(sellerKey(s))) m.set(sellerKey(s), sellerLabel(s)); });
+    return [...m.entries()];
+  }, [staff, allSales]);
+  const sellerName = seller === 'all' ? '' : (sellers.find(([k]) => k === seller) || [, ''])[1];
   const [openDays, setOpenDays] = useState({});
   const [period, setPeriod] = useState('today');
   const [from, setFrom] = useState(todayIso());
@@ -240,7 +254,15 @@ export function Summary({ openReceipt }) {
     });
     return Object.entries(m).sort((a, b) => b[1].t - a[1].t);
   };
-  const bySeller = group((s) => s.staff_name || 'Non précisé');
+  const bySeller = (() => {
+    const m = {};
+    paid.forEach((s) => {
+      const k = sellerKey(s);
+      m[k] = m[k] || { n: 0, t: 0, label: sellerLabel(s) };
+      m[k].n += 1; m[k].t += s.total;
+    });
+    return Object.entries(m).sort((a, b) => b[1].t - a[1].t);
+  })();
   const byPay = group((s) => s.payment_method);
 
   const top = useMemo(() => {
@@ -282,6 +304,16 @@ export function Summary({ openReceipt }) {
           </select>
           <Icon name="chevron" size={16} />
         </label>
+        {!isStaff && sellers.length > 1 && (
+          <label className="period-select">
+            <Icon name="user" size={18} />
+            <select value={seller} onChange={(e) => setSeller(e.target.value)} aria-label="Vendeur">
+              <option value="all">Toute l'équipe</option>
+              {sellers.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+            </select>
+            <Icon name="chevron" size={16} />
+          </label>
+        )}
         {period === 'custom' && (
           <div className="period-dates">
             <label><span>Du</span><input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
@@ -290,7 +322,7 @@ export function Summary({ openReceipt }) {
         )}
       </div>
 
-      <Card title={isStaff ? 'Ma synthèse · ' + me.staffName : "Synthèse de l'équipe"} icon="trend" tone="blue">
+      <Card title={isStaff ? 'Ma synthèse · ' + me.staffName : seller === 'all' ? "Synthèse de l'équipe" : 'Synthèse · ' + sellerName} icon="trend" tone="blue">
         <div className="kpis two">
           <div className="kpi big"><div className="v"><CountUp value={total} format={fmt} /></div><div className="l">Total des ventes</div></div>
           {kpi(count, 'Nombre de ventes')}
@@ -400,11 +432,12 @@ export function Summary({ openReceipt }) {
 
       {!isStaff && <Card collapsible title="Par vendeur" icon="user" tone="violet">
         {!bySeller.length ? <Empty>Aucune vente à répartir pour l'instant.</Empty> : bySeller.map(([k, v]) => (
-          <div className="row" key={k}>
-            <span className="grow">{k} <span className="muted">· {plural(v.n, 'vente', 'ventes')}</span></span>
+          <button type="button" className="row clickable" key={k} onClick={() => { setSeller(seller === k ? 'all' : k); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+            <span className="grow">{v.label} <span className="muted">· {plural(v.n, 'vente', 'ventes')}</span></span>
             <span className="b">{fmt(v.t)}</span>
-          </div>
+          </button>
         ))}
+        {bySeller.length > 0 && <p className="muted small center">Touchez un vendeur pour voir sa synthèse.</p>}
       </Card>}
     </div>
   );

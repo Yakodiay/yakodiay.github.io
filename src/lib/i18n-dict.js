@@ -623,4 +623,8 @@ export const DICT = {
   "Chat non lu": ["Waxtaan bu ñu jàngul", "Unread chat", "Chat sin leer", "Chat non letto", "دردشة غير مقروءة", "Chat não lido"],
   "Avis non lus": ["Xalaat yu ñu jàngul", "Unread reviews", "Opiniones sin leer", "Pareri non letti", "آراء غير مقروءة", "Opiniões não lidas"],
   "Votre message…": ["Sa bataaxal…", "Your message…", "Su mensaje…", "Il tuo messaggio…", "رسالتك…", "Sua mensagem…"],
+  "Touchez un vendeur pour voir sa synthèse.": ["Bësal ab jaaykat ngir gis ndajalem", "Tap a seller to see their summary.", "Toque un vendedor para ver su resumen.", "Tocca un venditore per vedere il suo riepilogo.", "اضغط على بائع لرؤية ملخصه.", "Toque num vendedor para ver o resumo."],
+  "Préparation du reçu PDF…": ["Defar nañu reçu PDF bi…", "Preparing the PDF receipt…", "Preparando el recibo PDF…", "Preparazione della ricevuta PDF…", "جارٍ تجهيز الإيصال PDF…", "Preparando o recibo PDF…"],
+  "Le PDF n'a pas pu être mis en ligne : le reçu sera envoyé en texte.": ["PDF bi mënul a dem : reçu bi dina dem ci mbind.", "The PDF could not be uploaded: the receipt will be sent as text.", "No se pudo subir el PDF: el recibo se enviará como texto.", "Impossibile caricare il PDF: la ricevuta sarà inviata come testo.", "تعذّر رفع ملف PDF: سيُرسل الإيصال كنص.", "Não foi possível enviar o PDF: o recibo será enviado em texto."],
+  "L'abonnement de la boutique est terminé": ["Abonnement bitig bi jeex na", "The shop's subscription has ended", "La suscripción de la tienda ha terminado", "L'abbonamento del negozio è scaduto", "انتهى اشتراك المتجر", "A assinatura da loja terminou"],
 };
