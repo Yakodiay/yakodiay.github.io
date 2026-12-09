@@ -19,10 +19,14 @@ export function listenOnce() {
     if (!Recognition) return reject(new Error('service-not-allowed'));
     const r = new Recognition();
     r.lang = langInfo().speech;
-    r.interimResults = false;
+    // résultats intermédiaires activés : sur iPhone, sans eux, le texte arrive parfois vide
+    r.interimResults = true;
     r.continuous = false;
+    r.maxAlternatives = 1;
     let text = '';
     r.onresult = (e) => { text = Array.from(e.results).map((x) => x[0].transcript).join(' ').trim(); };
+    // sécurité : on arrête l'écoute au bout de 12 secondes
+    setTimeout(() => { try { r.stop(); } catch (e) { /* déjà arrêtée */ } }, 12000);
     r.onerror = (e) => (e.error === 'no-speech' || e.error === 'aborted' ? resolve('') : reject(new Error(e.error)));
     r.onend = () => resolve(text);
     try { r.start(); } catch (e) { reject(e); }
@@ -95,17 +99,21 @@ export function DictateButton({ onText, label = 'Dicter' }) {
     try {
       r = new Recognition();
       r.lang = langInfo().speech;
-      r.interimResults = false;
+      r.interimResults = true;
       r.continuous = false;
       r.maxAlternatives = 1;
       let got = false;
+      let last = '';
+      // le texte s'affiche pendant qu'on parle, et le dernier résultat est gardé
       r.onresult = (e) => {
         const t = Array.from(e.results).map((x) => x[0].transcript).join(' ').trim();
-        if (t) {
+        if (t && t !== last) {
+          last = t;
           got = true;
           onText(t);
         }
       };
+      setTimeout(() => { try { r.stop(); } catch (e2) { /* déjà arrêtée */ } }, 12000);
       r.onerror = (e) => {
         setOn(false);
         if (e.error !== 'aborted') setMsg(DICTATE_ERRORS[e.error] || 'La dictée a échoué (' + e.error + '). Réessayez.');
@@ -151,21 +159,36 @@ export function VoiceNote({ value, onSave, busy }) {
   async function start() {
     setErr('');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
-      const r = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 24000 } : undefined);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      // MP4 d'abord : lisible sur iPhone comme sur Android
+      const can = (t) => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } };
+      const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(can) || '';
+      let r;
+      try {
+        r = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
+      } catch (e) {
+        r = new MediaRecorder(stream);
+      }
       chunks.current = [];
       r.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
       r.onstop = () => {
         clearInterval(timer.current);
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunks.current, { type: r.mimeType || 'audio/webm' });
-        const reader = new FileReader();
-        reader.onload = () => onSave(reader.result);
-        reader.readAsDataURL(blob);
+        const blob = new Blob(chunks.current, { type: (r.mimeType || type || 'audio/mp4').split(';')[0] });
         setRec(null);
+        if (!blob.size) { setErr("L'enregistrement est vide. Gardez le doigt loin du micro et réessayez."); return; }
+        if (blob.size > 1000000) { setErr('Note trop longue. Faites une note plus courte (moins d\'une minute).'); return; }
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            await onSave(reader.result);
+          } catch (e) {
+            setErr("La note n'a pas pu être enregistrée. Vérifiez la connexion et réessayez.");
+          }
+        };
+        reader.readAsDataURL(blob);
       };
-      r.start();
+      r.start(1000);
       setRec(r);
       setSecs(0);
       timer.current = setInterval(() => {
@@ -174,8 +197,13 @@ export function VoiceNote({ value, onSave, busy }) {
           return s + 1;
         });
       }, 1000);
-    } catch {
-      setErr('Micro non autorisé. Autorisez le micro dans le navigateur.');
+    } catch (e) {
+      const n = (e && e.name) || '';
+      setErr(n === 'NotAllowedError' || n === 'SecurityError'
+        ? "Micro bloqué. Autorisez le micro pour ce site (cadenas à gauche de l'adresse, ou Réglages du téléphone > Safari/Chrome > Micro), puis réessayez."
+        : n === 'NotFoundError' ? 'Aucun micro trouvé sur cet appareil.'
+        : n === 'NotReadableError' ? 'Le micro est utilisé par une autre application (appel, WhatsApp…). Fermez-la et réessayez.'
+        : "Impossible d'enregistrer sur ce téléphone. Mettez à jour le navigateur et réessayez.");
     }
   }
 

@@ -607,3 +607,65 @@ revoke execute on function public.admin_shop_products(uuid) from public, anon;
 grant execute on function public.admin_shop_products(uuid) to authenticated;
 
 notify pgrst, 'reload schema';
+
+-- Le chef désactive / réactive le compte d'un collaborateur (ses ventes restent)
+create or replace function public.set_staff_active(p_staff_id uuid, p_active boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_owner() then raise exception 'Seul le chef d''entreprise peut faire cela.'; end if;
+  update public.staff set active = coalesce(p_active, false) where id = p_staff_id and shop_id = auth.uid();
+  if not found then raise exception 'Collaborateur introuvable.'; end if;
+end $$;
+revoke execute on function public.set_staff_active(uuid, boolean) from public, anon;
+grant execute on function public.set_staff_active(uuid, boolean) to authenticated;
+notify pgrst, 'reload schema';
+
+-- L'identifiant de l'entreprise = son nom (le code reste accepté en secours)
+create or replace function public.find_shop(p_ident text) returns uuid
+language plpgsql stable security definer set search_path = public as $$
+declare v text := lower(regexp_replace(trim(coalesce(p_ident, '')), '\s+', ' ', 'g')); n int; r uuid;
+begin
+  if v = '' then raise exception 'Saisissez le nom de l''entreprise.'; end if;
+  select user_id into r from public.shops where code = upper(v);
+  if r is not null then return r; end if;
+  select count(*), min(user_id::text)::uuid into n, r from public.shops
+   where lower(regexp_replace(trim(company), '\s+', ' ', 'g')) = v;
+  if n = 0 then raise exception 'Aucune entreprise ne porte ce nom. Vérifiez l''orthographe auprès de votre chef d''entreprise.'; end if;
+  if n > 1 then raise exception 'Plusieurs entreprises portent ce nom : demandez à votre chef d''entreprise son code (Réglages > Équipe).'; end if;
+  return r;
+end $$;
+revoke execute on function public.find_shop(text) from public, anon, authenticated;
+
+create or replace function public.request_staff_access(p_code text, p_name text, p_login text, p_password text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare v_shop uuid; v_login text := lower(trim(coalesce(p_login, ''))); v_name text := trim(coalesce(p_name, ''));
+begin
+  v_shop := public.find_shop(p_code);
+  if length(v_name) < 2 then raise exception 'Saisissez votre nom.'; end if;
+  if v_login !~ '^[a-z0-9._-]{3,30}$' then raise exception 'Identifiant : 3 à 30 lettres ou chiffres, sans espace.'; end if;
+  if length(coalesce(p_password, '')) < 6 then raise exception 'Mot de passe : 6 caractères minimum.'; end if;
+  if exists (select 1 from public.staff where shop_id = v_shop and login = v_login) then
+    raise exception 'Cet identifiant est déjà utilisé dans cette entreprise.';
+  end if;
+  if (select count(*) from public.staff_requests where shop_id = v_shop) >= 30 then
+    raise exception 'Trop de demandes en attente pour cette entreprise.';
+  end if;
+  insert into public.staff_requests (shop_id, name, login, pw_hash)
+  values (v_shop, v_name, v_login, crypt(p_password, gen_salt('bf')))
+  on conflict (shop_id, login) do update set name = excluded.name, pw_hash = excluded.pw_hash, created_at = now();
+end $$;
+revoke execute on function public.request_staff_access(text, text, text, text) from public;
+grant execute on function public.request_staff_access(text, text, text, text) to anon, authenticated;
+
+-- Connexion d'un collaborateur : retrouve son adresse de connexion à partir du nom de l'entreprise
+create or replace function public.staff_login_email(p_company text, p_login text) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare v_shop uuid; v_code text;
+begin
+  v_shop := public.find_shop(p_company);
+  select code into v_code from public.shops where user_id = v_shop;
+  return lower(trim(coalesce(p_login, ''))) || '@' || lower(v_code) || '.yaltris.app';
+end $$;
+revoke execute on function public.staff_login_email(text, text) from public;
+grant execute on function public.staff_login_email(text, text) to anon, authenticated;
+notify pgrst, 'reload schema';

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { DAY, PAYMENTS, dayKey, dayLabel, errMsg, fmt, fmtDate, fmtIso, fmtTime, plural, receiptNo, todayIso } from '../lib/format.js';
 import { remainingOf } from '../lib/clients.js';
-import { Button, Card, CountUp, Empty, ErrorText, Icon, PayDot, Pill, Segmented, useToast } from '../components/ui.jsx';
+import { Button, Card, CountUp, Empty, ErrorText, Icon, PasswordInput, PayDot, Pill, Segmented, useToast } from '../components/ui.jsx';
+import { sb } from '../lib/supabase.js';
 
 const PERIODS = [
   { id: 'today', label: "Aujourd'hui" },
@@ -61,19 +62,15 @@ function StaffAccess() {
     }
     setBusy(null);
   }
-  const invite = "Bonjour, pour te connecter à Yaltris (" + ((shop && shop.company) || 'notre boutique') + ") : ouvre https://yakodiay.github.io, touche « Employé » puis « Demander un accès ». Identifiant de l'entreprise : " + code;
+  const invite = "Bonjour, pour te connecter à Yaltris (" + ((shop && shop.company) || 'notre boutique') + ") : ouvre https://yakodiay.github.io, touche « Espace collaborateur » puis « Demander un accès ». Nom de l'entreprise : " + ((shop && shop.company) || '');
   return (
     <div className="staff-access">
-      {code ? (
-        <div className="company-code">
-          <div><small>Identifiant de l'entreprise</small><b data-notr>{code}</b></div>
-          <button type="button" className="icon-btn" aria-label="Copier l'identifiant" onClick={() => { try { navigator.clipboard.writeText(code); toast('Identifiant copié'); } catch (e) { /* ignoré */ } }}><Icon name="copy" size={18} /></button>
-          <a className="icon-btn wa" href={'https://wa.me/?text=' + encodeURIComponent(invite)} target="_blank" rel="noopener noreferrer" aria-label="Envoyer par WhatsApp"><Icon name="chat" size={18} /></a>
-        </div>
-      ) : (
-        <p className="premium-note"><Icon name="info" size={16} /><span>Lancez la mise à jour « équipe » dans Supabase pour obtenir l'identifiant de votre entreprise.</span></p>
-      )}
-      <p className="muted small">Vos employés se connectent avec cet identifiant, leur identifiant personnel et leur mot de passe. Vous seul validez leurs demandes ; chacun ne voit que ses propres ventes.</p>
+      <div className="company-code">
+        <div><small>Nom de l'entreprise à donner à vos collaborateurs</small><b data-notr>{(shop && shop.company) || '—'}</b></div>
+        <a className="icon-btn wa" href={'https://wa.me/?text=' + encodeURIComponent(invite)} target="_blank" rel="noopener noreferrer" aria-label="Envoyer l'invitation par WhatsApp"><Icon name="chat" size={18} /></a>
+      </div>
+      {code && <p className="muted small">Si une autre entreprise porte le même nom, ils peuvent aussi utiliser votre code : <b data-notr>{code}</b></p>}
+      <p className="muted small">Vos collaborateurs se connectent avec ce nom, leur identifiant personnel et leur mot de passe. Vous seul validez leurs demandes ; chacun ne voit que ses propres ventes.</p>
       {reqs && reqs.length > 0 && (
         <div className="list">
           <h4 className="sub">Demandes en attente</h4>
@@ -91,30 +88,50 @@ function StaffAccess() {
   );
 }
 
-export function Team() {
-  const { staff, actions } = useShop();
-  const toast = useToast();
-  const [name, setName] = useState('');
-  const [pin, setPin] = useState('');
-  const [err, setErr] = useState('');
+// Confirmation par le mot de passe du chef d'entreprise avant une action sensible
+function PasswordConfirm({ title, label, danger, onConfirm, onCancel }) {
+  const [pwd, setPwd] = useState('');
   const [busy, setBusy] = useState(false);
-
-  async function add(e) {
+  const [err, setErr] = useState('');
+  async function go(e) {
     e.preventDefault();
     setErr('');
-    if (!name.trim()) return setErr('Saisissez un nom.');
-    if (!/^\d{4}$/.test(pin)) return setErr('Le code doit comporter 4 chiffres.');
+    if (!pwd) return setErr('Saisissez votre mot de passe.');
     setBusy(true);
     try {
-      await actions.addStaff(name.trim(), pin);
-      setName('');
-      setPin('');
-      toast('Membre ajouté');
+      const { data } = await sb.auth.getUser();
+      const email = data && data.user && data.user.email;
+      const r = await sb.auth.signInWithPassword({ email, password: pwd });
+      if (r.error) {
+        setBusy(false);
+        return setErr('Mot de passe incorrect.');
+      }
+      await onConfirm();
     } catch (e2) {
       setErr(errMsg(e2));
     }
     setBusy(false);
   }
+  return (
+    <form className="pw-confirm" onSubmit={go}>
+      <p className="b">{title}</p>
+      <PasswordInput value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder="Votre mot de passe (chef d'entreprise)" autoComplete="current-password" />
+      <ErrorText>{err}</ErrorText>
+      <div className="grid2">
+        <Button type="button" onClick={onCancel}>Annuler</Button>
+        <Button type="submit" variant={danger ? 'danger' : 'primary'} busy={busy}>{label}</Button>
+      </div>
+    </form>
+  );
+}
+
+export function Team({ open = true }) {
+  const { staff, actions } = useShop();
+  const toast = useToast();
+  const [err, setErr] = useState('');
+  const [ask, setAsk] = useState(null); // { m, kind }
+  const members = staff.filter((m) => m.user_id || m.active);
+
   async function newPassword(m) {
     const pw = window.prompt('Nouveau mot de passe pour ' + m.name + ' (6 caractères minimum) :');
     if (!pw) return;
@@ -125,47 +142,58 @@ export function Team() {
       setErr(errMsg(e));
     }
   }
-  async function reset(m) {
-    if (m.user_id) return newPassword(m);
-    try {
-      const code = await actions.resetStaffPin(m.id);
-      window.alert('Nouveau code pour ' + m.name + ' : ' + code + '\n\nNotez-le et donnez-le à ' + m.name + '.');
-    } catch (e) {
-      setErr(errMsg(e));
-    }
-  }
-  async function remove(m) {
-    if (!window.confirm('Retirer ' + m.name + ' de l\'équipe ?')) return;
-    try {
+  async function run(m, kind) {
+    if (kind === 'off') {
+      await actions.setStaffActive(m.id, false);
+      toast('Compte de ' + m.name + ' désactivé');
+    } else if (kind === 'on') {
+      await actions.setStaffActive(m.id, true);
+      toast('Compte de ' + m.name + ' réactivé');
+    } else {
       await actions.removeStaff(m.id);
-    } catch (e) {
-      setErr(errMsg(e));
+      toast(m.name + ' retiré de l\'équipe');
     }
+    setAsk(null);
   }
 
   return (
-    <Card collapsible defaultOpen={false} title="Équipe" icon="users" tone="violet">
+    <Card collapsible defaultOpen={open} title="Équipe" icon="users" tone="violet">
       <StaffAccess />
-      <h4 className="sub">Vendeur sur ce téléphone (avec un code)</h4>
-      <form className="stack" onSubmit={add}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Prénom et nom" autoComplete="off" />
-        <input type="password" inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder="Code à 4 chiffres" autoComplete="off" />
-        <ErrorText>{err}</ErrorText>
-        <Button type="submit" busy={busy} icon="userplus">Ajouter ce membre</Button>
-      </form>
+      <h4 className="sub">Collaborateurs</h4>
+      <ErrorText>{err}</ErrorText>
       <div className="list">
-        {!staff.length ? (
-          <Empty>Ajoutez les membres de l'équipe, chacun avec son code. Ils apparaîtront dans la liste « Vendeur » de l'écran de vente.</Empty>
+        {!members.length ? (
+          <Empty>Aucun collaborateur pour l'instant. Donnez-leur l'identifiant de l'entreprise : leurs demandes apparaîtront ci-dessus.</Empty>
         ) : (
-          staff.map((m) => (
-            <div className="row wrap" key={m.id}>
-              <div className="grow">
-                <div className="b">{m.name}</div>
-                <div className="muted small">{m.user_id ? 'Compte employé · identifiant ' + m.login : m.active ? 'Accès protégé par code' : 'Accès retiré'}</div>
+          members.map((m) => (
+            <div key={m.id}>
+              <div className={'row wrap member' + (m.active ? '' : ' off')}>
+                <div className="grow">
+                  <div className="b">{m.name}</div>
+                  <div className="muted small">{m.login ? 'Identifiant : ' + m.login : 'Ancien vendeur (code)'}</div>
+                </div>
+                <Pill tone={m.active ? 'ok' : 'warn'}>{m.active ? 'Actif' : 'Désactivé'}</Pill>
+                {m.user_id && (
+                  <button className="icon-btn" onClick={() => newPassword(m)} aria-label={'Nouveau mot de passe pour ' + m.name} title="Nouveau mot de passe"><Icon name="key" size={18} /></button>
+                )}
+                {m.user_id ? (
+                  m.active
+                    ? <Button small variant="danger-ghost" onClick={() => setAsk({ m, kind: 'off' })}>Désactiver</Button>
+                    : <Button small onClick={() => setAsk({ m, kind: 'on' })}>Réactiver</Button>
+                ) : (
+                  <button className="icon-btn danger" onClick={() => setAsk({ m, kind: 'remove' })} aria-label={'Retirer ' + m.name} title="Retirer"><Icon name="trash" size={18} /></button>
+                )}
               </div>
-              {m.user_id ? <Pill tone="ok">Compte</Pill> : m.failed_attempts >= 5 ? <Pill tone="warn">Bloqué</Pill> : <Pill tone="violet">Code défini</Pill>}
-              <button className="icon-btn" onClick={() => reset(m)} aria-label={(m.user_id ? 'Nouveau mot de passe pour ' : 'Nouveau code pour ') + m.name} title={m.user_id ? 'Nouveau mot de passe' : 'Nouveau code'}><Icon name="key" size={18} /></button>
-              <button className="icon-btn danger" onClick={() => remove(m)} aria-label={'Retirer ' + m.name} title="Retirer"><Icon name="trash" size={18} /></button>
+              {ask && ask.m.id === m.id && (
+                <PasswordConfirm
+                  title={ask.kind === 'off' ? 'Désactiver le compte de ' + m.name + ' ? Il ne pourra plus se connecter (ses ventes restent).'
+                    : ask.kind === 'on' ? 'Réactiver le compte de ' + m.name + ' ?' : 'Retirer ' + m.name + " de l'équipe ?"}
+                  label={ask.kind === 'off' ? 'Désactiver' : ask.kind === 'on' ? 'Réactiver' : 'Retirer'}
+                  danger={ask.kind !== 'on'}
+                  onConfirm={() => run(m, ask.kind)}
+                  onCancel={() => setAsk(null)}
+                />
+              )}
             </div>
           ))
         )}
@@ -368,7 +396,7 @@ export function Summary({ openReceipt }) {
       )}
 
 
-      {!isStaff && <Team />}
+      {!isStaff && <Team open={false} />}
 
       {!isStaff && <Card collapsible title="Par vendeur" icon="user" tone="violet">
         {!bySeller.length ? <Empty>Aucune vente à répartir pour l'instant.</Empty> : bySeller.map(([k, v]) => (

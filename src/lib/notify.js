@@ -7,6 +7,8 @@ export const NOTIF_CATS = [
   { id: 'products', label: 'Produits', icon: 'box', desc: 'Produits en rupture et stocks faibles' },
   { id: 'clients', label: 'Clients', icon: 'users', desc: 'Clients et prospects à relancer, dettes en retard' },
   { id: 'sales', label: 'Synthèse', icon: 'chart', desc: 'Bilan du jour le soir, bilan de la semaine le lundi' },
+  { id: 'messages', label: 'Chat Yaltris', icon: 'chat', desc: "Réponses de l'équipe Yaltris dans le chat" },
+  { id: 'promax', label: 'Pro Max', icon: 'shield', desc: 'Créateurs : nouveaux messages du chat, avis, nouvelles adhésions', admin: true },
 ];
 
 const PREFS = 'yak_notif';
@@ -19,9 +21,9 @@ export const notifPermission = () => (notifSupported() ? Notification.permission
 export function getPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS) || 'null');
-    if (p && typeof p === 'object') return { sale: true, products: true, clients: true, sales: true, ...p };
+    if (p && typeof p === 'object') return { sale: true, products: true, clients: true, sales: true, messages: true, promax: true, ...p };
   } catch (e) { /* stockage indisponible */ }
-  return { on: false, sale: true, products: true, clients: true, sales: true };
+  return { on: false, sale: true, products: true, clients: true, sales: true, messages: true, promax: true };
 }
 export function setPrefs(p) {
   try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (e) { /* stockage indisponible */ }

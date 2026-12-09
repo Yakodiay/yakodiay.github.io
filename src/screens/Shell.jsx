@@ -13,15 +13,18 @@ import { Sell } from './Sell.jsx';
 import { Summary } from './Summary.jsx';
 import { Clients, useClientAlerts } from './Clients.jsx';
 import { Products } from './Products.jsx';
-import { Admin } from './Admin.jsx';
+import { Admin, AdminWatcher } from './Admin.jsx';
 import { Team } from './Summary.jsx';
 import { FeedbackChat } from '../components/FeedbackChat.jsx';
+import { renameProfileByEmail } from '../lib/profiles.js';
 import {
   NOTIF_CATS, askPermission, dailyReminders, futureReminders, getPrefs, notifPermission, notifSupported, notify, registerPeriodic, saveSnapshot, setPrefs,
 } from '../lib/notify.js';
 
 // Réglages des notifications : une case par onglet
 function NotificationSettings() {
+  const { isAdmin, me } = useShop();
+  const isStaff = me && me.role === 'staff';
   const toast = useToast();
   const [prefs, setP] = useState(getPrefs());
   const [perm, setPerm] = useState(notifPermission());
@@ -48,7 +51,7 @@ function NotificationSettings() {
         <>
           <p className="muted small">Choisissez les notifications à recevoir sur ce téléphone :</p>
           <div className="notif-list">
-            {NOTIF_CATS.map((c) => (
+            {NOTIF_CATS.filter((c) => (!c.admin || isAdmin) && !(isStaff && c.id === 'sales')).map((c) => (
               <label className="notif-row" key={c.id}>
                 <span className="notif-ico"><Icon name={c.icon} size={18} /></span>
                 <span className="notif-txt"><b>{c.label}</b><small>{c.desc}</small></span>
@@ -426,8 +429,8 @@ function Settings({ onClose, unread }) {
     data: { title: 'Contacts et exports', icon: 'download', color: 'teal' },
     account: { title: 'Mon compte', icon: 'user', color: 'gray' },
     help: { title: 'Aide et confidentialité', icon: 'shield', color: 'indigo' },
-    team: { title: 'Équipe et employés', icon: 'users', color: 'violet' },
-    avis: { title: 'Votre avis', icon: 'chat', color: 'pink' },
+    team: { title: 'Équipe et collaborateurs', icon: 'users', color: 'violet' },
+    avis: { title: 'Votre avis sur Yaltris', icon: 'star', color: 'pink' },
   };
   const Row = ({ id, value, children }) => (
     <button type="button" className="set-row" onClick={() => setPage(id)}>
@@ -485,7 +488,7 @@ function Settings({ onClose, unread }) {
           )}
           {page === 'notif' && <NotificationSettings />}
           {page === 'team' && <Team />}
-          {page === 'avis' && <FeedbackChat />}
+          {page === 'avis' && <FeedbackChat kind="avis" />}
           {page === 'alerts' && (
             <>
               <Field label="Alerter quand un client ou un prospect n'a pas donné de nouvelles depuis">
@@ -579,7 +582,7 @@ function Settings({ onClose, unread }) {
       )}
       <div className="set-group">
         {!isStaff && <Row id="shop" />}
-        {!isStaff && <Row id="team">Équipe et employés</Row>}
+        {!isStaff && <Row id="team">Équipe et collaborateurs</Row>}
         {!isStaff && <Row id="messages" />}
         <Row id="notif" value={notifOn ? 'Oui' : 'Non'} />
         {!isStaff && <Row id="alerts" value={f.inactivity_days + ' j'} />}
@@ -589,7 +592,7 @@ function Settings({ onClose, unread }) {
         {!isStaff && <Row id="data" />}
       </div>
       <div className="set-group">
-        <Row id="avis" value={unread ? unread + ' nouveau' + (unread > 1 ? 'x' : '') : null}>Votre avis · écrire à Madeyla</Row>
+        <Row id="avis" value={unread ? unread + ' nouveau' + (unread > 1 ? 'x' : '') : null}>Votre avis sur Yaltris</Row>
       </div>
       <div className="set-group">
         <Row id="account" />
@@ -600,7 +603,7 @@ function Settings({ onClose, unread }) {
           <span className="set-label">Se déconnecter</span>
         </button>
       </div>
-      <p className="set-foot" data-notr>Yaltris by Madeyla · Chaque client compte</p>
+      <p className="set-foot" data-notr>Yaltris<span className="by-small">by Madeyla</span> · Chaque client compte</p>
     </Sheet>
   );
 }
@@ -608,7 +611,9 @@ function Settings({ onClose, unread }) {
 export function Shell() {
   const { shop, sync, loaded, pending, isAdmin, me } = useShop();
   const plan = planInfo(shop);
-  const tabs = isAdmin ? [...TABS, { id: 'admin', label: 'Admin', icon: 'shield' }] : TABS;
+  // la Synthèse est réservée au chef d'entreprise ; « Pro Max » aux créateurs de Yaltris
+  const baseTabs = me && me.role === 'staff' ? TABS.filter((t) => t.id !== 'sales') : TABS;
+  const tabs = isAdmin ? [...baseTabs, { id: 'admin', label: 'Pro Max', icon: 'shield' }] : baseTabs;
   const alerts = useClientAlerts();
   const badge = alerts.late + alerts.inactive + alerts.prospects + alerts.toDeliver;
   const [tab, setTab] = useState(() => {
@@ -621,20 +626,35 @@ export function Shell() {
     } catch (e) { /* adresse illisible */ }
     return 'sale';
   });
+  // le profil « Entreprise » de ce téléphone prend le nom de la boutique
+  const { user } = useShop();
+  useEffect(() => {
+    if (loaded && shop && shop.company && (!me || me.role === 'owner') && user && user.email) renameProfileByEmail(user.email, shop.company);
+  }, [loaded, shop, me, user]);
   // réponses de Madeyla pas encore lues (point sur la roue des réglages)
   const [unread, setUnread] = useState(0);
+  const [chatUnread, setChatUnread] = useState(0);
+  const [chatOpen, setChatOpen] = useState(false);
   useEffect(() => {
     if (!loaded) return undefined;
     let stop = false;
-    const check = () => sb.from('feedback_messages').select('id, sender, read_at').eq('sender', 'admin')
-      .then(({ data }) => { if (!stop) setUnread((data || []).filter((m) => !m.read_at).length); }, () => {});
+    const check = () => sb.from('feedback_messages').select('id, sender, read_at, kind, body').eq('sender', 'admin')
+      .then(({ data }) => {
+        if (stop) return;
+        const un = (data || []).filter((m) => !m.read_at);
+        setUnread(un.filter((m) => m.kind !== 'chat').length);
+        setChatUnread(un.filter((m) => m.kind === 'chat').length);
+        const last = un.filter((m) => m.kind === 'chat').slice(-1)[0];
+        if (last) notify('messages', 'chat-' + last.id, 'Yaltris vous a répondu', last.body.slice(0, 120));
+      }, () => {});
     check();
-    const t = setInterval(() => { if (document.visibilityState === 'visible') check(); }, 60000);
-    const onRead = () => setUnread(0);
+    const t = setInterval(() => { if (document.visibilityState === 'visible') check(); }, 20000);
+    const onRead = () => { setTimeout(check, 500); };
     window.addEventListener('yak-feedback-read', onRead);
     document.addEventListener('visibilitychange', check);
     return () => { stop = true; clearInterval(t); document.removeEventListener('visibilitychange', check); window.removeEventListener('yak-feedback-read', onRead); };
   }, [loaded, tab]);
+  useEffect(() => { if (me && me.role === 'staff' && tab === 'sales') setTab('sale'); }, [me, tab]);
   // Glisser le doigt à gauche / à droite pour passer d'un onglet à l'autre
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
@@ -744,6 +764,10 @@ export function Shell() {
             <i /><em>{pending.length ? pending.length + ' en attente' : s.label}</em>
           </span>
           <span className="clock">{clock}</span>
+          <button className="icon-btn light gear chat-top" onClick={() => setChatOpen(true)} aria-label="Chat avec Yaltris" title="Chat avec Yaltris">
+            <Icon name="chat" />
+            {chatUnread > 0 && <span className="gear-dot" />}
+          </button>
           <button className="icon-btn light gear" onClick={() => setSettings(true)} aria-label="Réglages">
             {unread > 0 && <span className="gear-dot" aria-label={unread + " message(s) de Madeyla"} />}
             <Icon name="settings" />
@@ -791,6 +815,12 @@ export function Shell() {
       </nav>}
 
       {settings && <Settings onClose={() => setSettings(false)} unread={unread} />}
+      {chatOpen && (
+        <Sheet title="Chat avec Yaltris" onClose={() => setChatOpen(false)}>
+          <FeedbackChat kind="chat" />
+        </Sheet>
+      )}
+      {isAdmin && loaded && <AdminWatcher />}
       {receipt && <ReceiptSheet sale={receipt} onClose={() => setReceipt(null)} />}
     </div>
   );

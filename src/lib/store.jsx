@@ -195,7 +195,7 @@ export function ShopProvider({ user, children }) {
     // Filet de sécurité : rafraîchit toutes les 60 s si l'app est ouverte
     const poll = setInterval(() => {
       if (document.visibilityState === 'visible') reload().then(flushPending);
-    }, 60000);
+    }, 30000);
 
     return () => {
       document.removeEventListener('visibilitychange', onFocus);
@@ -348,6 +348,7 @@ export function ShopProvider({ user, children }) {
       approveStaff: (id) => after(() => q(sb.rpc('approve_staff_request', { p_id: id }))),
       rejectStaff: (id) => q(sb.from('staff_requests').delete().eq('id', id)),
       staffRequests: () => q(sb.from('staff_requests').select('id, name, login, created_at').order('created_at')),
+      setStaffActive: (id, on) => after(() => q(sb.rpc('set_staff_active', { p_staff_id: id, p_active: on }))),
       setEmployeePassword: (id, pw) => q(sb.rpc('set_employee_password', { p_staff_id: id, p_password: pw })),
       async verifyPin(id, pin) {
         const r = await q(sb.rpc('verify_staff_pin', { p_staff_id: id, p_pin: pin }));

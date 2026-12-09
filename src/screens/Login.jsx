@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { configured, sb } from '../lib/supabase.js';
 import { Button, ErrorText, Field, PasswordInput } from '../components/ui.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
+import { Icon } from '../components/ui.jsx';
+import { getProfiles, initialsOf, removeProfile, saveProfile } from '../lib/profiles.js';
 
 function authError(e) {
   const m = ((e && e.message) || '').toLowerCase();
@@ -33,9 +35,9 @@ function StaffLogin() {
     setErr('');
     setOk('');
     if (!sb) return;
-    const c = code.trim().toUpperCase();
+    const c = code.trim().replace(/\s+/g, ' ');
     const l = login.trim().toLowerCase();
-    if (!c) return setErr("Saisissez l'identifiant de l'entreprise (donné par votre chef d'entreprise).");
+    if (!c) return setErr("Saisissez le nom de l'entreprise.");
     if (!/^[a-z0-9._-]{3,30}$/.test(l)) return setErr('Votre identifiant : 3 à 30 lettres ou chiffres, sans espace ni accent.');
     if (pwd.length < 6) return setErr('Le mot de passe doit contenir au moins 6 caractères.');
     try { localStorage.setItem('yak_company_code', c); } catch (e2) { /* ignoré */ }
@@ -52,15 +54,20 @@ function StaffLogin() {
       setOk("Demande envoyée ✓ Votre chef d'entreprise doit la valider. Ensuite, connectez-vous ici avec votre identifiant « " + l + ' ».');
       return;
     }
-    const r = await sb.auth.signInWithPassword({ email: staffEmail(c, l), password: pwd });
+    const em = await sb.rpc('staff_login_email', { p_company: c, p_login: l });
+    if (em.error) {
+      setBusy(false);
+      return setErr(em.error.message && !/fetch|network/i.test(em.error.message) ? em.error.message : authError(em.error));
+    }
+    const r = await sb.auth.signInWithPassword({ email: em.data, password: pwd });
     setBusy(false);
     if (r.error) return setErr(/invalid login/i.test(r.error.message || '') ? "Identifiant ou mot de passe incorrect, ou demande pas encore validée par votre chef d'entreprise." : authError(r.error));
   }
   return (
     <>
-      <h2>{req ? "Demander un accès employé" : 'Connexion employé'}</h2>
-      <Field label="Identifiant de l'entreprise">
-        <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Ex. YAL4K7P2" autoCapitalize="characters" autoComplete="organization" />
+      <h2>{req ? 'Demander un accès collaborateur' : 'Connexion collaborateur'}</h2>
+      <Field label="Nom de l'entreprise">
+        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Ex. Yaltris Boutique" autoComplete="organization" />
       </Field>
       {req && (
         <Field label="Votre nom">
@@ -89,11 +96,102 @@ function StaffLogin() {
   );
 }
 
+function Avatar({ p, size = 84 }) {
+  return (
+    <span className={'avatar ' + (p.type === 'staff' ? 'team' : p.color)} style={{ width: size, height: size }}>
+      {p.type === 'staff'
+        ? <Icon name="users" size={Math.round(size * 0.42)} />
+        : <span className="avatar-letters" data-notr>{initialsOf(p.name)}</span>}
+      <span className="avatar-badge"><Icon name={p.type === 'staff' ? 'user' : 'store'} size={14} /></span>
+    </span>
+  );
+}
+
+function ProfilePicker({ onOther }) {
+  const [list, setList] = useState(getProfiles());
+  const [edit, setEdit] = useState(false);
+  const [sel, setSel] = useState(null);
+  const [pwd, setPwd] = useState('');
+  const [login, setLogin] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function go(e) {
+    e.preventDefault();
+    setErr('');
+    if (sel.type === 'staff' && !/^[a-z0-9._-]{3,30}$/.test(login.trim().toLowerCase())) return setErr('Saisissez votre identifiant.');
+    if (!pwd) return setErr('Saisissez votre mot de passe.');
+    setBusy(true);
+    let email = sel.email;
+    if (sel.type === 'staff') {
+      const em = await sb.rpc('staff_login_email', { p_company: sel.company, p_login: login.trim().toLowerCase() });
+      if (em.error) { setBusy(false); return setErr(em.error.message || 'Erreur'); }
+      email = em.data;
+    }
+    const r = await sb.auth.signInWithPassword({ email, password: pwd });
+    setBusy(false);
+    if (r.error) return setErr(/invalid login/i.test(r.error.message || '') ? (sel.type === 'staff' ? 'Identifiant ou mot de passe incorrect.' : 'Mot de passe incorrect.') : authError(r.error));
+    saveProfile(sel);
+  }
+  if (sel) {
+    return (
+      <form className="profile-login" onSubmit={go}>
+        <Avatar p={sel} size={96} />
+        <b className="profile-name" data-notr>{sel.type === 'staff' ? 'Collaborateurs' : sel.name}</b>
+        <small className="muted" data-notr>{sel.type === 'staff' ? sel.company : 'Espace Entreprise'}</small>
+        {sel.type === 'staff' && (
+          <input value={login} onChange={(e) => setLogin(e.target.value.toLowerCase().replace(/\s/g, ''))} placeholder="Votre identifiant" autoCapitalize="none" autoComplete="username" autoFocus />
+        )}
+        <PasswordInput value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder="Votre mot de passe" autoComplete="current-password" autoFocus />
+        <ErrorText>{err}</ErrorText>
+        <Button variant="primary" block icon="login" busy={busy} type="submit">Se connecter</Button>
+        <button type="button" className="link" onClick={() => { setSel(null); setPwd(''); setErr(''); }}>Changer de profil</button>
+      </form>
+    );
+  }
+  return (
+    <div className="profile-picker">
+      <h2>Choisissez votre profil</h2>
+      <div className="profile-grid">
+        {list.map((p) => (
+          <div className="profile-tile" key={p.id}>
+            <button type="button" className="profile-btn" onClick={() => (edit ? null : setSel(p))} aria-label={'Se connecter : ' + p.name}>
+              <Avatar p={p} />
+              <span className="profile-label" data-notr>{p.type === 'staff' ? 'Collaborateurs' : p.name}</span>
+              {p.type === 'staff' && <span className="profile-sub" data-notr>{p.company}</span>}
+            </button>
+            {edit && (
+              <button type="button" className="profile-del" aria-label={'Retirer le profil ' + p.name}
+                onClick={() => { removeProfile(p.id); const l = getProfiles(); setList(l); if (!l.length) onOther(); }}>
+                <Icon name="x" size={16} />
+              </button>
+            )}
+          </div>
+        ))}
+        {!edit && (
+          <div className="profile-tile">
+            <button type="button" className="profile-btn" onClick={onOther}>
+              <span className="avatar add"><Icon name="plus" size={34} /></span>
+              <span className="profile-label">Ajouter</span>
+            </button>
+          </div>
+        )}
+        <div className="profile-tile">
+          <button type="button" className="profile-btn" onClick={() => setEdit(!edit)}>
+            <span className="avatar edit"><Icon name={edit ? 'check' : 'edit'} size={30} /></span>
+            <span className="profile-label">{edit ? 'Terminé' : 'Modifier'}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Login() {
+  const [picker] = useState(false);
   const [who, setWho] = useState('owner');
   const [mode, setMode] = useState('login');
   const [company, setCompany] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => { try { return localStorage.getItem('yak_last_email') || ''; } catch (e) { return ''; } });
   const [pwd, setPwd] = useState('');
   const [err, setErr] = useState(configured ? '' : 'Application non configurée : renseignez la clé Supabase dans src/config.js.');
   const [ok, setOk] = useState('');
@@ -118,6 +216,7 @@ export function Login() {
       : await sb.auth.signInWithPassword({ email: email.trim(), password: pwd });
     setBusy(false);
     if (r.error) return setErr(authError(r.error));
+    if (!signup) { try { localStorage.setItem('yak_last_email', email.trim()); } catch (e2) { /* ignoré */ } }
     if (signup && !r.data.session) {
       setMode('login');
       setPwd('');
@@ -144,13 +243,24 @@ export function Login() {
         <p className="tagline">Chaque client compte</p>
         <p>Caisse, stock et suivi des clients, dans votre poche.</p>
       </div>
+      {picker ? (
+        <div className="login-card profiles-card"><ProfilePicker onOther={() => setPicker(false)} /></div>
+      ) : (
       <form className="login-card" onSubmit={who === 'owner' ? submit : (e) => e.preventDefault()} noValidate>
-        <div className="who-switch" role="tablist">
-          <button type="button" role="tab" aria-selected={who === 'owner'} className={who === 'owner' ? 'on' : ''} onClick={() => setWho('owner')}>Chef d'entreprise</button>
-          <button type="button" role="tab" aria-selected={who === 'staff'} className={who === 'staff' ? 'on' : ''} onClick={() => setWho('staff')}>Employé</button>
+        <div className="who-avatars" role="tablist">
+          <button type="button" role="tab" aria-selected={who === 'owner'} className={'who-av' + (who === 'owner' ? ' on' : '')} onClick={() => setWho('owner')}>
+            <span className="avatar rose"><Icon name="store" size={36} /></span>
+            <b>Espace Entreprise</b>
+            <small>Chef d'entreprise</small>
+          </button>
+          <button type="button" role="tab" aria-selected={who === 'staff'} className={'who-av' + (who === 'staff' ? ' on' : '')} onClick={() => setWho('staff')}>
+            <span className="avatar team"><Icon name="users" size={36} /></span>
+            <b>Espace collaborateur</b>
+            <small>Vendeurs, employés</small>
+          </button>
         </div>
         {who === 'staff' ? <StaffLogin /> : (<>
-        <h2>{signup ? 'Créer le compte de votre entreprise' : 'Connexion à votre espace vente'}</h2>
+        <h2>{signup ? 'Créer le compte de votre entreprise' : 'Connexion à votre espace entreprise'}</h2>
         {signup && (
           <Field label="Nom de l'entreprise">
             <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Ex. Madeyla Boutique" autoComplete="organization" />
@@ -178,6 +288,7 @@ export function Login() {
         {!signup && <button type="button" className="link muted" onClick={forgot}>Mot de passe oublié</button>}
         </>)}
       </form>
+      )}
       <div className="legal-links">
         <a href="./confidentialite.html">Confidentialité</a>
         <a href="./conditions.html">Conditions</a>

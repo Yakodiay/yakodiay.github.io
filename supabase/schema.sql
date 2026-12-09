@@ -2441,3 +2441,394 @@ revoke execute on function public.admin_feedback_reply(uuid, text) from public, 
 grant execute on function public.admin_feedback_reply(uuid, text) to authenticated;
 
 notify pgrst, 'reload schema';
+
+-- Le chef désactive / réactive le compte d'un collaborateur (ses ventes restent)
+create or replace function public.set_staff_active(p_staff_id uuid, p_active boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_owner() then raise exception 'Seul le chef d''entreprise peut faire cela.'; end if;
+  update public.staff set active = coalesce(p_active, false) where id = p_staff_id and shop_id = auth.uid();
+  if not found then raise exception 'Collaborateur introuvable.'; end if;
+end $$;
+revoke execute on function public.set_staff_active(uuid, boolean) from public, anon;
+grant execute on function public.set_staff_active(uuid, boolean) to authenticated;
+
+-- L'identifiant de l'entreprise = son nom (le code reste accepté en secours)
+create or replace function public.find_shop(p_ident text) returns uuid
+language plpgsql stable security definer set search_path = public as $$
+declare v text := lower(regexp_replace(trim(coalesce(p_ident, '')), '\s+', ' ', 'g')); n int; r uuid;
+begin
+  if v = '' then raise exception 'Saisissez le nom de l''entreprise.'; end if;
+  select user_id into r from public.shops where code = upper(v);
+  if r is not null then return r; end if;
+  select count(*), min(user_id::text)::uuid into n, r from public.shops
+   where lower(regexp_replace(trim(company), '\s+', ' ', 'g')) = v;
+  if n = 0 then raise exception 'Aucune entreprise ne porte ce nom. Vérifiez l''orthographe auprès de votre chef d''entreprise.'; end if;
+  if n > 1 then raise exception 'Plusieurs entreprises portent ce nom : demandez à votre chef d''entreprise son code (Réglages > Équipe).'; end if;
+  return r;
+end $$;
+revoke execute on function public.find_shop(text) from public, anon, authenticated;
+
+create or replace function public.request_staff_access(p_code text, p_name text, p_login text, p_password text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare v_shop uuid; v_login text := lower(trim(coalesce(p_login, ''))); v_name text := trim(coalesce(p_name, ''));
+begin
+  v_shop := public.find_shop(p_code);
+  if length(v_name) < 2 then raise exception 'Saisissez votre nom.'; end if;
+  if v_login !~ '^[a-z0-9._-]{3,30}$' then raise exception 'Identifiant : 3 à 30 lettres ou chiffres, sans espace.'; end if;
+  if length(coalesce(p_password, '')) < 6 then raise exception 'Mot de passe : 6 caractères minimum.'; end if;
+  if exists (select 1 from public.staff where shop_id = v_shop and login = v_login) then
+    raise exception 'Cet identifiant est déjà utilisé dans cette entreprise.';
+  end if;
+  if (select count(*) from public.staff_requests where shop_id = v_shop) >= 30 then
+    raise exception 'Trop de demandes en attente pour cette entreprise.';
+  end if;
+  insert into public.staff_requests (shop_id, name, login, pw_hash)
+  values (v_shop, v_name, v_login, crypt(p_password, gen_salt('bf')))
+  on conflict (shop_id, login) do update set name = excluded.name, pw_hash = excluded.pw_hash, created_at = now();
+end $$;
+revoke execute on function public.request_staff_access(text, text, text, text) from public;
+grant execute on function public.request_staff_access(text, text, text, text) to anon, authenticated;
+
+-- Connexion d'un collaborateur : retrouve son adresse de connexion à partir du nom de l'entreprise
+create or replace function public.staff_login_email(p_company text, p_login text) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare v_shop uuid; v_code text;
+begin
+  v_shop := public.find_shop(p_company);
+  select code into v_code from public.shops where user_id = v_shop;
+  return lower(trim(coalesce(p_login, ''))) || '@' || lower(v_code) || '.yaltris.app';
+end $$;
+revoke execute on function public.staff_login_email(text, text) from public;
+grant execute on function public.staff_login_email(text, text) to anon, authenticated;
+notify pgrst, 'reload schema';
+
+
+-- ---- Espace des créateurs
+-- =====================================================================
+-- Yaltris by Madeyla : tableau de suivi partagé entre les administrateurs
+-- (ce qui marche, ce qui ne marche pas, ce qu'il reste à tester)
+-- À exécuter une fois dans Supabase > SQL Editor (sans risque si relancé)
+-- =====================================================================
+create table if not exists public.admin_notes (
+  id bigint generated always as identity primary key,
+  title text not null check (length(title) between 1 and 200),
+  status text not null default 'todo' check (status in ('ok', 'ko', 'todo')),
+  note text not null default '' check (length(note) <= 2000),
+  author text not null default '',
+  updated_by text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.admin_notes enable row level security;
+drop policy if exists "Admins seulement" on public.admin_notes;
+create policy "Admins seulement" on public.admin_notes for all
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+grant select, insert, update, delete on public.admin_notes to authenticated;
+
+-- Qui a écrit / modifié : rempli automatiquement avec l'email de l'admin
+create or replace function public.admin_notes_stamp() returns trigger
+language plpgsql security definer set search_path = public, auth as $$
+declare v text := coalesce((select email from auth.users where id = auth.uid()), '');
+begin
+  if tg_op = 'INSERT' then new.author := v; new.created_at := now(); end if;
+  new.updated_by := v;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists admin_notes_stamp on public.admin_notes;
+create trigger admin_notes_stamp before insert or update on public.admin_notes
+  for each row execute function public.admin_notes_stamp();
+
+-- Liste de départ : les essais de la phase test
+insert into public.admin_notes (title, note)
+select t, n from (values
+  ('Vérifier l''installation (Admin)', 'Tout doit être vert'),
+  ('Créer un produit avec photo', ''),
+  ('Faire une vente et envoyer le reçu sur WhatsApp', ''),
+  ('Vente à crédit puis encaissement dans la fiche client', ''),
+  ('Remise pendant la vente / geste commercial après', ''),
+  ('Demande d''accès collaborateur, validation, connexion', ''),
+  ('Désactiver puis réactiver un collaborateur', ''),
+  ('Note vocale et dictée (Android et iPhone)', ''),
+  ('Vente sans internet puis retour du réseau', ''),
+  ('Avis : message d''un adhérent et réponse', ''),
+  ('Abonnement : essai, Pro, Premium, vitrine', '')
+) as x(t, n)
+where not exists (select 1 from public.admin_notes);
+
+notify pgrst, 'reload schema';
+
+-- Tableau de bord des créateurs : vue d'ensemble (aucun montant de vente des boutiques)
+create or replace function public.admin_overview() returns jsonb
+language plpgsql stable security definer set search_path = public, auth as $$
+declare r jsonb;
+begin
+  if not public.is_admin() then raise exception 'Accès réservé à l''administrateur.'; end if;
+  with shops_ as (
+    select s.*, u.created_at as signed_up, u.last_sign_in_at
+    from public.shops s join auth.users u on u.id = s.user_id
+    where not exists (select 1 from public.staff st where st.user_id = s.user_id)
+  )
+  select jsonb_build_object(
+    'shops', (select count(*) from shops_),
+    'new_7d', (select count(*) from shops_ where signed_up > now() - interval '7 days'),
+    'active_7d', (select count(distinct x.shop_id) from public.sales x where x.created_at > now() - interval '7 days'),
+    'logged_today', (select count(*) from auth.users where last_sign_in_at > date_trunc('day', now())),
+    'trial', (select count(*) from shops_ where plan = 'trial' and (plan_until is null or plan_until >= current_date)),
+    'pro', (select count(*) from shops_ where plan = 'pro' and (plan_until is null or plan_until >= current_date)),
+    'premium', (select count(*) from shops_ where plan = 'premium' and (plan_until is null or plan_until >= current_date)),
+    'expired', (select count(*) from shops_ where plan_until < current_date),
+    'paying_pro', (select count(*) from shops_ where plan = 'pro' and plan_until >= current_date and not public.is_admin_shop(user_id)),
+    'paying_premium', (select count(*) from shops_ where plan = 'premium' and plan_until >= current_date and not public.is_admin_shop(user_id)),
+    'ending_7d', (select count(*) from shops_ where plan_until between current_date and current_date + 7),
+    'collaborators', (select count(*) from public.staff where user_id is not null and active),
+    'pending_requests', (select count(*) from public.staff_requests),
+    'sales_today', (select count(*) from public.sales where status = 'paid' and created_at > date_trunc('day', now())),
+    'sales_7d', (select count(*) from public.sales where status = 'paid' and created_at > now() - interval '7 days'),
+    'products', (select count(*) from public.products where not archived),
+    'vitrines', (select count(*) from shops_ where vitrine and plan = 'premium'),
+    'feedback_unread', (select count(*) from public.feedback_messages where sender = 'shop' and read_at is null),
+    'rating', (select round(avg(rating), 1) from public.feedback_messages where rating is not null),
+    'ratings', (select count(*) from public.feedback_messages where rating is not null),
+    'issues', (select count(*) from public.admin_notes where status = 'ko'),
+    'signups', coalesce((select jsonb_agg(jsonb_build_object('day', d, 'n', n) order by d) from (
+        select date_trunc('day', signed_up)::date d, count(*) n from shops_
+        where signed_up > now() - interval '30 days' group by 1) z), '[]'::jsonb),
+    'activity', coalesce((select jsonb_agg(jsonb_build_object('day', d, 'n', n) order by d) from (
+        select date_trunc('day', created_at)::date d, count(*) n from public.sales
+        where status = 'paid' and created_at > now() - interval '14 days' group by 1) z), '[]'::jsonb)
+  ) into r;
+  return r;
+end $$;
+revoke execute on function public.admin_overview() from public, anon;
+grant execute on function public.admin_overview() to authenticated;
+notify pgrst, 'reload schema';
+
+-- >>>>>>>>>>>>>>>>>>>> Espace « Pro Max » : seulement Seynabou et Momo
+delete from public.admins where email not in ('seynabou.mare7@gmail.com', 'maremouhamed77@gmail.com');
+insert into public.admins (email) values ('seynabou.mare7@gmail.com'), ('maremouhamed77@gmail.com') on conflict do nothing;
+alter table public.shops disable trigger user;
+update public.shops set plan = 'premium', plan_until = null where public.is_admin_shop(user_id);
+alter table public.shops enable trigger user;
+notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- Yaltris : chat instantané avec Yaltris (séparé des avis)
+-- Les messages ont un type : 'chat' (aide en direct) ou 'avis' (ressenti + note).
+-- À exécuter APRÈS mise-a-jour-avis.sql (sans risque si relancé)
+-- =====================================================================
+alter table public.feedback_messages add column if not exists kind text not null default 'avis';
+do $$ begin
+  alter table public.feedback_messages add constraint feedback_kind_check check (kind in ('avis', 'chat'));
+exception when duplicate_object then null; end $$;
+create index if not exists feedback_kind_idx on public.feedback_messages (shop_id, kind, created_at);
+update public.feedback_messages set author = 'Yaltris' where sender = 'admin' and author = 'Madeyla';
+
+drop function if exists public.send_feedback(text, smallint);
+create or replace function public.send_feedback(p_body text, p_rating smallint default null, p_kind text default 'avis')
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_shop uuid;
+  v_author text;
+  v_body text := trim(coalesce(p_body, ''));
+  v_kind text := coalesce(p_kind, 'avis');
+begin
+  if v_uid is null then raise exception 'Non connecté'; end if;
+  if v_kind not in ('avis', 'chat') then raise exception 'Type inconnu.'; end if;
+  select st.shop_id, st.name into v_shop, v_author from public.staff st where st.user_id = v_uid and st.active limit 1;
+  if v_shop is null then
+    v_shop := v_uid;
+    select company into v_author from public.shops where user_id = v_uid;
+  end if;
+  if v_kind = 'chat' and v_body = '' then raise exception 'Écrivez un message.'; end if;
+  if v_body = '' and p_rating is null then raise exception 'Écrivez un message.'; end if;
+  if length(v_body) > 2000 then raise exception 'Message trop long (2000 caractères maximum).'; end if;
+  if p_rating is not null and (p_rating < 1 or p_rating > 5) then raise exception 'Note invalide.'; end if;
+  if (select count(*) from public.feedback_messages where shop_id = v_shop and created_at > now() - interval '1 hour') >= 60 then
+    raise exception 'Trop de messages en peu de temps. Réessayez plus tard.';
+  end if;
+  insert into public.feedback_messages (shop_id, sender, author, body, rating, kind)
+  values (v_shop, 'shop', coalesce(v_author, ''), case when v_body = '' then 'Note : ' || p_rating || '/5' else v_body end,
+          case when v_kind = 'avis' then p_rating end, v_kind);
+end $$;
+revoke execute on function public.send_feedback(text, smallint, text) from public, anon;
+grant execute on function public.send_feedback(text, smallint, text) to authenticated;
+
+drop function if exists public.feedback_mark_read();
+create or replace function public.feedback_mark_read(p_kind text default null) returns void
+language sql security definer set search_path = public as $$
+  update public.feedback_messages set read_at = now()
+   where shop_id = public.my_shop() and sender = 'admin' and read_at is null and (p_kind is null or kind = p_kind);
+$$;
+grant execute on function public.feedback_mark_read(text) to authenticated;
+
+drop function if exists public.admin_feedback_threads();
+create or replace function public.admin_feedback_threads(p_kind text default 'avis')
+returns table(shop_id uuid, shop_name text, shop_email text, last_body text, last_sender text, last_at timestamptz,
+              unread bigint, avg_rating numeric, nb bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Accès réservé à l''administrateur.'; end if;
+  return query
+  select f.shop_id, coalesce(s.company, ''), u.email::text,
+    (select body from public.feedback_messages x where x.shop_id = f.shop_id and x.kind = p_kind order by x.created_at desc limit 1),
+    (select sender from public.feedback_messages x where x.shop_id = f.shop_id and x.kind = p_kind order by x.created_at desc limit 1),
+    max(f.created_at),
+    count(*) filter (where f.sender = 'shop' and f.read_at is null),
+    round(avg(f.rating), 1),
+    count(*)
+  from public.feedback_messages f
+  left join public.shops s on s.user_id = f.shop_id
+  left join auth.users u on u.id = f.shop_id
+  where f.kind = p_kind
+  group by f.shop_id, s.company, u.email
+  order by max(f.created_at) desc;
+end $$;
+revoke execute on function public.admin_feedback_threads(text) from public, anon;
+grant execute on function public.admin_feedback_threads(text) to authenticated;
+
+drop function if exists public.admin_feedback_thread(uuid);
+create or replace function public.admin_feedback_thread(p_shop uuid, p_kind text default 'avis')
+returns setof public.feedback_messages
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Accès réservé à l''administrateur.'; end if;
+  update public.feedback_messages set read_at = now() where shop_id = p_shop and kind = p_kind and sender = 'shop' and read_at is null;
+  return query select * from public.feedback_messages where shop_id = p_shop and kind = p_kind order by created_at;
+end $$;
+revoke execute on function public.admin_feedback_thread(uuid, text) from public, anon;
+grant execute on function public.admin_feedback_thread(uuid, text) to authenticated;
+
+drop function if exists public.admin_feedback_reply(uuid, text);
+create or replace function public.admin_feedback_reply(p_shop uuid, p_body text, p_kind text default 'avis')
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Accès réservé à l''administrateur.'; end if;
+  if length(trim(coalesce(p_body, ''))) = 0 then raise exception 'Écrivez un message.'; end if;
+  insert into public.feedback_messages (shop_id, sender, author, body, kind)
+  values (p_shop, 'admin', 'Yaltris', left(trim(p_body), 2000), case when p_kind = 'chat' then 'chat' else 'avis' end);
+end $$;
+revoke execute on function public.admin_feedback_reply(uuid, text, text) from public, anon;
+grant execute on function public.admin_feedback_reply(uuid, text, text) to authenticated;
+
+-- le tableau de bord compte les messages de chat non lus à part
+notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- Yaltris by Madeyla : tableau de suivi partagé entre les administrateurs
+-- (ce qui marche, ce qui ne marche pas, ce qu'il reste à tester)
+-- À exécuter une fois dans Supabase > SQL Editor (sans risque si relancé)
+-- =====================================================================
+create table if not exists public.admin_notes (
+  id bigint generated always as identity primary key,
+  title text not null check (length(title) between 1 and 200),
+  status text not null default 'todo' check (status in ('ok', 'ko', 'todo')),
+  note text not null default '' check (length(note) <= 2000),
+  author text not null default '',
+  updated_by text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.admin_notes enable row level security;
+drop policy if exists "Admins seulement" on public.admin_notes;
+create policy "Admins seulement" on public.admin_notes for all
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+grant select, insert, update, delete on public.admin_notes to authenticated;
+
+-- Qui a écrit / modifié : rempli automatiquement avec l'email de l'admin
+create or replace function public.admin_notes_stamp() returns trigger
+language plpgsql security definer set search_path = public, auth as $$
+declare v text := coalesce((select email from auth.users where id = auth.uid()), '');
+begin
+  if tg_op = 'INSERT' then new.author := v; new.created_at := now(); end if;
+  new.updated_by := v;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists admin_notes_stamp on public.admin_notes;
+create trigger admin_notes_stamp before insert or update on public.admin_notes
+  for each row execute function public.admin_notes_stamp();
+
+-- Liste de départ : les essais de la phase test
+insert into public.admin_notes (title, note)
+select t, n from (values
+  ('Vérifier l''installation (Admin)', 'Tout doit être vert'),
+  ('Créer un produit avec photo', ''),
+  ('Faire une vente et envoyer le reçu sur WhatsApp', ''),
+  ('Vente à crédit puis encaissement dans la fiche client', ''),
+  ('Remise pendant la vente / geste commercial après', ''),
+  ('Demande d''accès collaborateur, validation, connexion', ''),
+  ('Désactiver puis réactiver un collaborateur', ''),
+  ('Note vocale et dictée (Android et iPhone)', ''),
+  ('Vente sans internet puis retour du réseau', ''),
+  ('Avis : message d''un adhérent et réponse', ''),
+  ('Abonnement : essai, Pro, Premium, vitrine', '')
+) as x(t, n)
+where not exists (select 1 from public.admin_notes);
+
+notify pgrst, 'reload schema';
+
+-- Tableau de bord des créateurs : vue d'ensemble (aucun montant de vente des boutiques)
+create or replace function public.admin_overview() returns jsonb
+language plpgsql stable security definer set search_path = public, auth as $$
+declare r jsonb;
+begin
+  if not public.is_admin() then raise exception 'Accès réservé à l''administrateur.'; end if;
+  with shops_ as (
+    select s.*, u.created_at as signed_up, u.last_sign_in_at
+    from public.shops s join auth.users u on u.id = s.user_id
+    where not exists (select 1 from public.staff st where st.user_id = s.user_id)
+  )
+  select jsonb_build_object(
+    'shops', (select count(*) from shops_),
+    'new_7d', (select count(*) from shops_ where signed_up > now() - interval '7 days'),
+    'active_7d', (select count(distinct x.shop_id) from public.sales x where x.created_at > now() - interval '7 days'),
+    'logged_today', (select count(*) from auth.users where last_sign_in_at > date_trunc('day', now())),
+    'trial', (select count(*) from shops_ where plan = 'trial' and (plan_until is null or plan_until >= current_date)),
+    'pro', (select count(*) from shops_ where plan = 'pro' and (plan_until is null or plan_until >= current_date)),
+    'premium', (select count(*) from shops_ where plan = 'premium' and (plan_until is null or plan_until >= current_date)),
+    'expired', (select count(*) from shops_ where plan_until < current_date),
+    'paying_pro', (select count(*) from shops_ where plan = 'pro' and plan_until >= current_date and not public.is_admin_shop(user_id)),
+    'paying_premium', (select count(*) from shops_ where plan = 'premium' and plan_until >= current_date and not public.is_admin_shop(user_id)),
+    'ending_7d', (select count(*) from shops_ where plan_until between current_date and current_date + 7),
+    'collaborators', (select count(*) from public.staff where user_id is not null and active),
+    'pending_requests', (select count(*) from public.staff_requests),
+    'sales_today', (select count(*) from public.sales where status = 'paid' and created_at > date_trunc('day', now())),
+    'sales_7d', (select count(*) from public.sales where status = 'paid' and created_at > now() - interval '7 days'),
+    'products', (select count(*) from public.products where not archived),
+    'vitrines', (select count(*) from shops_ where vitrine and plan = 'premium'),
+    'feedback_unread', (select count(*) from public.feedback_messages where sender = 'shop' and read_at is null and kind = 'avis'),
+    'chat_unread', (select count(*) from public.feedback_messages where sender = 'shop' and read_at is null and kind = 'chat'),
+    'rating', (select round(avg(rating), 1) from public.feedback_messages where rating is not null),
+    'ratings', (select count(*) from public.feedback_messages where rating is not null),
+    'issues', (select count(*) from public.admin_notes where status = 'ko'),
+    'signups', coalesce((select jsonb_agg(jsonb_build_object('day', d, 'n', n) order by d) from (
+        select date_trunc('day', signed_up)::date d, count(*) n from shops_
+        where signed_up > now() - interval '30 days' group by 1) z), '[]'::jsonb),
+    'activity', coalesce((select jsonb_agg(jsonb_build_object('day', d, 'n', n) order by d) from (
+        select date_trunc('day', created_at)::date d, count(*) n from public.sales
+        where status = 'paid' and created_at > now() - interval '14 days' group by 1) z), '[]'::jsonb)
+  ) into r;
+  return r;
+end $$;
+revoke execute on function public.admin_overview() from public, anon;
+grant execute on function public.admin_overview() to authenticated;
+notify pgrst, 'reload schema';
+
+-- >>>>>>>>>>>>>>>>>>>> Pro Max : voir l'équipe d'une entreprise
+create or replace function public.admin_shop_staff(p_shop uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not public.is_admin() then raise exception 'Accès réservé à l''administrateur.'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('name', st.name, 'login', st.login, 'active', st.active,
+            'account', st.user_id is not null, 'since', st.created_at,
+            'last_login', (select u.last_sign_in_at from auth.users u where u.id = st.user_id)) order by st.created_at)
+    from public.staff st where st.shop_id = p_shop), '[]'::jsonb)
+    || coalesce((select jsonb_agg(jsonb_build_object('name', r.name, 'login', r.login, 'pending', true, 'since', r.created_at))
+    from public.staff_requests r where r.shop_id = p_shop), '[]'::jsonb);
+end $$;
+revoke execute on function public.admin_shop_staff(uuid) from public, anon;
+grant execute on function public.admin_shop_staff(uuid) to authenticated;
+notify pgrst, 'reload schema';

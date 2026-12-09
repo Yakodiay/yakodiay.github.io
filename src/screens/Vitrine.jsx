@@ -152,7 +152,7 @@ export function Vitrine({ slug }) {
             })}
           </div>
         )}
-        {!shop.pro && <p className="v-foot">Boutique propulsée par <b data-notr>Yaltris by Madeyla</b></p>}
+        {!shop.pro && <p className="v-foot">Boutique propulsée par <b data-notr>Yaltris<span className="by-small">by Madeyla</span></b></p>}
       </div>
 
       {!open && count > 0 && createPortal(

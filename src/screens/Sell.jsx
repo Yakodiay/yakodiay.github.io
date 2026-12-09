@@ -53,7 +53,8 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   }, [prefill, clearPrefill]);
 
   // vendeurs « au code » (sur le téléphone du chef) ; un employé connecté vend en son nom
-  const team = isStaff ? [] : staff.filter((m) => m.active && !m.user_id);
+  // plus de choix du vendeur ni de code : chaque compte vend en son propre nom
+  const team = [];
   const zones = useMemo(() => zonesOf(customers), [customers]);
   const seller = team.find((m) => m.id === sellerId);
   const isUnlocked = seller && unlocked === seller.id;
@@ -353,27 +354,6 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
                 ))}
               </div>
             )}
-            {isStaff ? (
-              <div className="unlocked"><span><Icon name="user" size={16} /> Vendeur : {me.staffName}</span></div>
-            ) : (<>
-            <div className="frow">
-              <label className="lf">
-                <span>Vendeur</span>
-                <select value={sellerId} onChange={(e) => { setSellerId(e.target.value); setUnlocked(null); setPin(''); }}>
-                  <option value="">{team.length ? 'Choisir…' : 'Non précisé'}</option>
-                  {team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </select>
-              </label>
-              {isUnlocked
-                ? <button type="button" className="side-icon" onClick={() => { setUnlocked(null); toast('Caisse verrouillée'); }} aria-label="Verrouiller" title="Verrouiller"><Icon name="lock" size={18} /></button>
-                : <span />}
-            </div>
-            {seller && !isUnlocked && (
-              <input type="password" inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-                placeholder={'Code de ' + seller.name + ' (4 chiffres)'} autoComplete="off" />
-            )}
-            {isUnlocked && <div className="unlocked"><span><Icon name="check" size={16} /> Caisse ouverte pour {seller.name}</span></div>}
-            </>)}
 
             <label className="check">
               <input type="checkbox" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />

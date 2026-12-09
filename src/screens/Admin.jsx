@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { planInfo } from '../lib/plans.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PREMIUM_PRICE, PRO_PRICE, planInfo } from '../lib/plans.js';
 import { sb } from '../lib/supabase.js';
 import { DAY, PAYMENTS, errMsg, fmtTime, fmt, fmtDate, fmtIso, normPhone, plural, prettyPhone, todayIso, waLink } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast } from '../components/ui.jsx';
 import { Bubbles } from '../components/FeedbackChat.jsx';
+import { notify } from '../lib/notify.js';
 
 const LEAD_STATUS = [
   { id: 'a_contacter', label: 'À contacter', tone: 'neutral' },
@@ -135,9 +136,39 @@ function ShopDetail({ shop, onBack, onDeleted }) {
           <p className="muted small">Par respect pour les boutiques, vous ne voyez ni leurs montants de vente, ni leurs clients, ni le détail de leurs ventes : seulement leur niveau d'activité.</p>
         </>
       )}
+      <ShopStaff shop={shop} />
       <ShopProducts shop={shop} />
       <DeleteShop shop={shop} onDeleted={onDeleted} />
     </div>
+  );
+}
+
+// Équipe de l'entreprise : collaborateurs et demandes en attente
+function ShopStaff({ shop }) {
+  const [list, setList] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    sb.rpc('admin_shop_staff', { p_shop: shop.shop_id }).then(({ data, error }) => {
+      if (error) setErr(/could not find/i.test(error.message || '') ? 'Lancez la mise à jour SQL complète pour voir l\'équipe.' : errMsg(error));
+      else setList(data || []);
+    });
+  }, [shop.shop_id]);
+  return (
+    <Card collapsible defaultOpen={false} title={'Équipe' + (list ? ' (' + list.filter((m) => !m.pending).length + ')' : '')} icon="users" tone="violet">
+      <ErrorText>{err}</ErrorText>
+      {list && !list.length && <Empty>Aucun collaborateur.</Empty>}
+      <div className="list">
+        {(list || []).map((m, i) => (
+          <div className="row" key={i}>
+            <div className="grow">
+              <div className="b" data-notr>{m.name}</div>
+              <div className="muted small">{m.login ? 'Identifiant : ' + m.login : 'Vendeur avec code'}{m.last_login ? ' · dernière connexion ' + fmtDate(m.last_login) : ''}</div>
+            </div>
+            <Pill tone={m.pending ? 'warn' : m.active ? 'ok' : 'neutral'}>{m.pending ? 'Demande en attente' : m.active ? 'Actif' : 'Désactivé'}</Pill>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -431,6 +462,7 @@ const CHECKS = [
   { label: 'Fiche boutique (admin)', rpc: 'admin_shop_detail', args: { p_shop: '00000000-0000-0000-0000-000000000000' } },
   { label: 'Comptes employés', rpc: 'approve_staff_request', args: { p_id: '00000000-0000-0000-0000-000000000000' } },
   { label: 'Avis des adhérents', rpc: 'admin_feedback_threads', args: {} },
+  { label: 'Tableau de bord des créateurs', rpc: 'admin_overview', args: {} },
   { label: 'Produits des boutiques (admin)', rpc: 'admin_shop_products', args: { p_shop: '00000000-0000-0000-0000-000000000000' } },
 ];
 function Diagnostic() {
@@ -466,7 +498,41 @@ function Diagnostic() {
 }
 
 // Discussions avec les adhérents (avis sur l'application)
-function AdminFeedback() {
+function AdminMessages({ initial = 'chat' }) {
+  const [k, setK] = useState(initial);
+  return (
+    <div className="stack">
+      <Segmented value={k} options={[{ id: 'chat', label: 'Chat en direct' }, { id: 'avis', label: 'Avis' }]} onChange={setK} />
+      <AdminFeedback key={k} kind={k} />
+    </div>
+  );
+}
+
+// Notifications pour les créateurs : chat, avis, nouvelles adhésions
+export function AdminWatcher() {
+  const last = useRef(null);
+  useEffect(() => {
+    let stop = false;
+    const check = async () => {
+      const { data } = await sb.rpc('admin_overview');
+      if (stop || !data) return;
+      const prev = last.current;
+      if (prev) {
+        if (data.chat_unread > prev.chat_unread) notify('promax', 'pm-chat-' + Date.now(), 'Nouveau message dans le chat', (data.chat_unread) + ' message(s) non lu(s) · Pro Max > Messages');
+        if (data.feedback_unread > prev.feedback_unread) notify('promax', 'pm-avis-' + Date.now(), 'Nouvel avis', 'Note moyenne : ' + (data.rating || '—') + '/5 · Pro Max > Messages');
+        if (data.shops > prev.shops) notify('promax', 'pm-shop-' + data.shops, 'Nouvelle adhésion 🎉', (data.shops - prev.shops) + ' nouvelle(s) boutique(s) inscrite(s) · ' + data.shops + ' au total');
+      }
+      last.current = data;
+    };
+    check();
+    const t = setInterval(check, 30000);
+    return () => { stop = true; clearInterval(t); };
+  }, []);
+  return null;
+}
+
+function AdminFeedback({ kind = 'avis' }) {
+  const isChat = kind === 'chat';
   const [threads, setThreads] = useState(null);
   const [open, setOpen] = useState(null);
   const [msgs, setMsgs] = useState([]);
@@ -474,25 +540,26 @@ function AdminFeedback() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const loadThreads = useCallback(async () => {
-    const { data, error } = await sb.rpc('admin_feedback_threads');
+    if (!kind) return;
+    const { data, error } = await sb.rpc('admin_feedback_threads', { p_kind: kind });
     if (error) { setErr(/could not find/i.test(error.message || '') ? 'Lancez la mise à jour SQL « avis » dans Supabase.' : errMsg(error)); setThreads([]); return; }
     setThreads(data || []);
   }, []);
   const loadThread = useCallback(async (shopId) => {
-    const { data, error } = await sb.rpc('admin_feedback_thread', { p_shop: shopId });
+    const { data, error } = await sb.rpc('admin_feedback_thread', { p_shop: shopId, p_kind: kind });
     if (error) return setErr(errMsg(error));
     setMsgs(data || []);
-  }, []);
+  }, [kind]);
   useEffect(() => {
     loadThreads();
-    const t = setInterval(() => { if (document.visibilityState === 'visible') { if (open) loadThread(open.shop_id); else loadThreads(); } }, 20000);
+    const t = setInterval(() => { if (document.visibilityState === 'visible') { if (open) loadThread(open.shop_id); else loadThreads(); } }, isChat ? 4000 : 20000);
     return () => clearInterval(t);
   }, [loadThreads, loadThread, open]);
   async function reply() {
     if (!text.trim()) return;
     setBusy(true);
     setErr('');
-    const { error } = await sb.rpc('admin_feedback_reply', { p_shop: open.shop_id, p_body: text.trim() });
+    const { error } = await sb.rpc('admin_feedback_reply', { p_shop: open.shop_id, p_body: text.trim(), p_kind: kind });
     setBusy(false);
     if (error) return setErr(errMsg(error));
     setText('');
@@ -517,12 +584,12 @@ function AdminFeedback() {
   const all = threads || [];
   const rated = all.filter((x) => x.avg_rating);
   return (
-    <Card title="Avis des adhérents" icon="chat" tone="violet">
+    <Card title={isChat ? 'Chat avec les adhérents' : 'Avis des adhérents'} icon={isChat ? 'chat' : 'star'} tone="violet">
       <ErrorText>{err}</ErrorText>
       {rated.length > 0 && (
         <p className="muted small">Note moyenne : <b>★ {(rated.reduce((t, x) => t + Number(x.avg_rating), 0) / rated.length).toFixed(1)}/5</b> · {plural(rated.length, 'boutique a noté', 'boutiques ont noté')}</p>
       )}
-      {threads === null ? <div className="loading"><span className="spinner dark" /> Chargement…</div> : !all.length ? <Empty>Aucun message pour l'instant. Les boutiques écrivent depuis Réglages → Votre avis.</Empty> : (
+      {threads === null ? <div className="loading"><span className="spinner dark" /> Chargement…</div> : !all.length ? <Empty>{isChat ? "Aucune discussion pour l'instant. Les adhérents écrivent avec l'icône de chat en haut de l'écran." : "Aucun avis pour l'instant. Les adhérents donnent leur avis dans Réglages."}</Empty> : (
         <div className="list">
           {all.map((x) => (
             <button className="row clickable" key={x.shop_id} onClick={() => { setOpen(x); loadThread(x.shop_id); }}>
@@ -540,13 +607,198 @@ function AdminFeedback() {
   );
 }
 
+// Tableau de bord des créateurs : comment ça se passe, en un coup d'œil
+function MiniBars({ data, label }) {
+  const max = Math.max(1, ...data.map((d) => Number(d.n)));
+  return (
+    <div className="mini-bars" aria-label={label}>
+      {data.map((d) => (
+        <div key={d.day} className="mb" title={fmtIso(d.day) + ' : ' + d.n}>
+          <span style={{ height: Math.max(6, (Number(d.n) / max) * 100) + '%' }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+function AdminDashboard({ go }) {
+  const [o, setO] = useState(null);
+  const [err, setErr] = useState('');
+  const load = useCallback(async () => {
+    const { data, error } = await sb.rpc('admin_overview');
+    if (error) return setErr(/could not find/i.test(error.message || '') ? 'Lancez la mise à jour SQL complète dans Supabase pour voir le tableau de bord.' : errMsg(error));
+    setO(data);
+  }, []);
+  useEffect(() => {
+    load();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000);
+    return () => clearInterval(t);
+  }, [load]);
+  if (err) return <Card><ErrorText>{err}</ErrorText></Card>;
+  if (!o) return <div className="loading"><span className="spinner dark" /> Chargement…</div>;
+  const mrr = Number(o.paying_pro || 0) * PRO_PRICE + Number(o.paying_premium || 0) * PREMIUM_PRICE;
+  const tile = (v, l, tone, onClick) => (
+    <button type="button" className={'dash-tile ' + (tone || '')} onClick={onClick} disabled={!onClick}>
+      <b>{v}</b><span>{l}</span>
+    </button>
+  );
+  return (
+    <div className="stack">
+      <Card title="Tableau de bord des créateurs" icon="trend" tone="violet">
+        <p className="muted small">Visible seulement par les administrateurs. Aucun montant de vente des boutiques n'est affiché, seulement leur activité.</p>
+        <div className="dash-grid">
+          {tile(o.shops, 'Boutiques inscrites', 'blue')}
+          {tile('+' + o.new_7d, 'Nouvelles (7 jours)', 'cyan')}
+          {tile(o.active_7d, 'Actives (7 jours)', 'green')}
+          {tile(o.logged_today, "Connectés aujourd'hui", 'violet')}
+        </div>
+      </Card>
+      <Card title="Abonnements" icon="star" tone="gold">
+        <div className="dash-grid">
+          {tile(o.trial, 'En essai', '')}
+          {tile(o.pro, 'Pro', 'blue')}
+          {tile(o.premium, 'Premium', 'pink')}
+          {tile(o.expired, 'Terminés', o.expired ? 'bad' : '')}
+        </div>
+        <div className="dash-line"><span>Revenu des abonnements payants (estimation)</span><b>{fmt(mrr)} / mois</b></div>
+        {Number(o.ending_7d) > 0 && <div className="dash-line warn"><span>Abonnements qui se terminent dans 7 jours</span><b>{o.ending_7d}</b></div>}
+        <div className="dash-line"><span>Vitrines publiques ouvertes</span><b>{o.vitrines}</b></div>
+      </Card>
+      <Card title="Activité" icon="sale" tone="blue">
+        <div className="dash-grid three">
+          {tile(o.sales_today, "Ventes aujourd'hui", 'green')}
+          {tile(o.sales_7d, 'Ventes (7 jours)', 'blue')}
+          {tile(o.products, 'Produits', 'violet')}
+        </div>
+        {o.activity && o.activity.length > 0 && (<><p className="muted small">Nombre de ventes par jour (14 jours)</p><MiniBars data={o.activity} label="Ventes par jour" /></>)}
+        {o.signups && o.signups.length > 0 && (<><p className="muted small">Inscriptions par jour (30 jours)</p><MiniBars data={o.signups} label="Inscriptions par jour" /></>)}
+        <div className="dash-line"><span>Collaborateurs actifs</span><b>{o.collaborators}</b></div>
+        {Number(o.pending_requests) > 0 && <div className="dash-line"><span>Demandes d'accès en attente (toutes boutiques)</span><b>{o.pending_requests}</b></div>}
+      </Card>
+      <Card title="À surveiller" icon="bell" tone="violet">
+        <div className="dash-grid three">
+          {tile(o.rating ? '★ ' + o.rating : '—', 'Note (' + o.ratings + ' avis)', 'gold', () => go('avis'))}
+          {tile(o.chat_unread || 0, 'Chat non lu', o.chat_unread ? 'bad' : '', () => go('chat'))}
+          {tile(o.feedback_unread, 'Avis non lus', o.feedback_unread ? 'bad' : '', () => go('avis'))}
+          {tile(o.issues, 'Ne marche pas (suivi)', o.issues ? 'bad' : 'green', () => go('suivi'))}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// Tableau de suivi partagé entre les administrateurs : ce qui marche, ce qui ne marche pas
+const STATUS = [
+  { id: 'todo', label: 'À tester', icon: 'clock', tone: 'neutral' },
+  { id: 'ok', label: 'Marche', icon: 'check', tone: 'ok' },
+  { id: 'ko', label: 'Ne marche pas', icon: 'x', tone: 'bad' },
+];
+function AdminFollowUp() {
+  const toast = useToast();
+  const [list, setList] = useState(null);
+  const [filter, setFilter] = useState('all');
+  const [title, setTitle] = useState('');
+  const [open, setOpen] = useState(null);
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState('');
+  const load = useCallback(async () => {
+    const { data, error } = await sb.from('admin_notes').select('*').order('created_at');
+    if (error) {
+      setErr(/does not exist|could not find|schema cache/i.test(error.message || '') ? 'Lancez la mise à jour SQL « suivi » dans Supabase.' : errMsg(error));
+      setList([]);
+      return;
+    }
+    setList(data || []);
+  }, []);
+  useEffect(() => {
+    load();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 20000);
+    return () => clearInterval(t);
+  }, [load]);
+  async function setStatus(n, status) {
+    setList((l) => l.map((x) => (x.id === n.id ? { ...x, status } : x)));
+    const { error } = await sb.from('admin_notes').update({ status }).eq('id', n.id);
+    if (error) setErr(errMsg(error));
+    load();
+  }
+  async function add(e) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    const { error } = await sb.from('admin_notes').insert({ title: title.trim() });
+    if (error) return setErr(errMsg(error));
+    setTitle('');
+    toast('Ajouté au suivi');
+    load();
+  }
+  async function saveNote(n) {
+    const { error } = await sb.from('admin_notes').update({ note: note.trim() }).eq('id', n.id);
+    if (error) return setErr(errMsg(error));
+    setOpen(null);
+    load();
+  }
+  async function remove(n) {
+    if (!window.confirm('Supprimer « ' + n.title + ' » du suivi ?')) return;
+    await sb.from('admin_notes').delete().eq('id', n.id);
+    load();
+  }
+  const all = list || [];
+  const count = (st) => all.filter((x) => x.status === st).length;
+  const shown = filter === 'all' ? all : all.filter((x) => x.status === filter);
+  const who = (m) => String(m || '').split('@')[0];
+  return (
+    <div className="stack">
+      <Card title="Suivi de l'application" icon="check" tone="violet">
+        <p className="muted small">Partagé entre les administrateurs : notez ce qui marche, ce qui ne marche pas, et ce qu'il reste à tester. Chacun voit les mises à jour de l'autre.</p>
+        <div className="follow-kpis">
+          <button className={filter === 'ok' ? 'on' : ''} onClick={() => setFilter(filter === 'ok' ? 'all' : 'ok')}><b className="ok">{count('ok')}</b><span>Marche</span></button>
+          <button className={filter === 'ko' ? 'on' : ''} onClick={() => setFilter(filter === 'ko' ? 'all' : 'ko')}><b className="bad">{count('ko')}</b><span>Ne marche pas</span></button>
+          <button className={filter === 'todo' ? 'on' : ''} onClick={() => setFilter(filter === 'todo' ? 'all' : 'todo')}><b>{count('todo')}</b><span>À tester</span></button>
+        </div>
+        <form className="follow-add" onSubmit={add}>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="Nouveau point (ex. le bouton Partager ne marche pas)" />
+          <Button type="submit" variant="primary" icon="plus">Ajouter</Button>
+        </form>
+        <ErrorText>{err}</ErrorText>
+      </Card>
+      {list === null ? <div className="loading"><span className="spinner dark" /> Chargement…</div> : !shown.length ? <Empty>Rien ici pour l'instant.</Empty> : shown.map((n) => (
+        <div className={'follow-item ' + n.status} key={n.id}>
+          <div className="follow-top">
+            <b className="grow" data-notr>{n.title}</b>
+            <button className="icon-btn" onClick={() => remove(n)} aria-label="Supprimer"><Icon name="trash" size={16} /></button>
+          </div>
+          <div className="follow-status">
+            {STATUS.map((st) => (
+              <button key={st.id} className={'st ' + st.id + (n.status === st.id ? ' on' : '')} onClick={() => setStatus(n, st.id)}>
+                <Icon name={st.icon} size={14} /> {st.label}
+              </button>
+            ))}
+          </div>
+          {open === n.id ? (
+            <div className="follow-note">
+              <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} placeholder="Ce qui se passe, sur quel téléphone…" autoFocus />
+              <div className="grid2">
+                <Button small onClick={() => setOpen(null)}>Annuler</Button>
+                <Button small variant="primary" icon="save" onClick={() => saveNote(n)}>Enregistrer</Button>
+              </div>
+            </div>
+          ) : (
+            <button className="follow-notebtn" onClick={() => { setOpen(n.id); setNote(n.note || ''); }}>
+              {n.note ? <span data-notr>{n.note}</span> : <span className="muted">+ Ajouter une note</span>}
+            </button>
+          )}
+          <small className="muted">{n.updated_by ? 'Modifié par ' + who(n.updated_by) + ' · ' : ''}{fmtDate(n.updated_at)} {fmtTime(n.updated_at)}</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function Admin() {
-  const [view, setView] = useState('shops');
+  const [view, setView] = useState('dash');
   return (
     <div className="stack-lg">
-      <div className="admin-banner"><Icon name="shield" size={18} /> Espace Admin : visible uniquement par vous</div>
-      <Segmented value={view} options={[{ id: 'shops', label: 'Boutiques' }, { id: 'avis', label: 'Avis' }, { id: 'leads', label: 'Prospection' }]} onChange={setView} />
-      {view === 'shops' ? <><Diagnostic /><Shops /></> : view === 'avis' ? <AdminFeedback /> : <Leads />}
+      <div className="admin-banner"><Icon name="shield" size={18} /> Pro Max · espace des créateurs de Yaltris</div>
+      <div className="promax-seg"><Segmented value={view} options={[{ id: 'dash', label: 'Accueil' }, { id: 'shops', label: 'Boutiques' }, { id: 'msg', label: 'Messages' }, { id: 'suivi', label: 'Suivi' }, { id: 'leads', label: 'Prospects' }]} onChange={setView} /></div>
+      {view === 'dash' ? <AdminDashboard go={setView} /> : view === 'shops' ? <><Diagnostic /><Shops /></> : view === 'suivi' ? <AdminFollowUp /> : view === 'msg' || view === 'avis' || view === 'chat' ? <AdminMessages initial={view === 'avis' ? 'avis' : 'chat'} /> : <Leads />}
     </div>
   );
 }
