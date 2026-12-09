@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { configured, sb } from '../lib/supabase.js';
 import { Button, ErrorText, Field, PasswordInput } from '../components/ui.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
@@ -32,6 +32,18 @@ function StaffLogin() {
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);
   const [accept, setAccept] = useState(false);
+  // suggestions pendant la saisie du nom de l'entreprise
+  const [sugg, setSugg] = useState([]);
+  const [picked, setPicked] = useState(false);
+  useEffect(() => {
+    const q = code.trim();
+    if (!sb || picked || q.length < 3) { setSugg([]); return undefined; }
+    const t = setTimeout(async () => {
+      const { data, error } = await sb.rpc('search_shops', { p_q: q });
+      if (!error) setSugg((data || []).map((x) => x.company).filter((n) => n.toLowerCase() !== q.toLowerCase()));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [code, picked]);
   async function submit(e) {
     e.preventDefault();
     setErr('');
@@ -70,7 +82,16 @@ function StaffLogin() {
     <>
       <h2>{req ? 'Demander un accès collaborateur' : 'Connexion collaborateur'}</h2>
       <Field label="Nom de l'entreprise">
-        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Ex. Yaltris Boutique" autoComplete="organization" />
+        <input value={code} onChange={(e) => { setCode(e.target.value); setPicked(false); }} placeholder="Ex. Yaltris Boutique" autoComplete="off" autoCapitalize="words" />
+        {sugg.length > 0 && (
+          <div className="shop-sugg" data-notr>
+            {sugg.map((n) => (
+              <button type="button" key={n} onClick={() => { setCode(n); setPicked(true); setSugg([]); }}>
+                <Icon name="store" size={15} /> {n}
+              </button>
+            ))}
+          </div>
+        )}
       </Field>
       {req && (
         <Field label="Votre nom">
