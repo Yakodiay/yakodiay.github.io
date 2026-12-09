@@ -80,7 +80,22 @@ export function ShopProvider({ user, children }) {
     const run = (async () => {
       setSync('syncing');
       try {
-        let shop = await q(sb.from('shops').select('*').eq('user_id', user.id).maybeSingle());
+        // Chef d'entreprise ou employé ? (si la mise à jour « équipe » n'est pas encore installée : chef)
+        let ctx = { role: 'owner', shop_id: user.id };
+        try {
+          const c = await q(sb.rpc('my_context'));
+          if (c && c.role) ctx = c;
+        } catch (e) {
+          if (isNetworkError(e)) throw e;
+        }
+        if (ctx.role === 'disabled') {
+          setData((d) => ({ ...d, me: { role: 'disabled' } }));
+          return;
+        }
+        const shopId = ctx.shop_id || user.id;
+        const me = { role: ctx.role, shopId, staffId: ctx.staff_id || null, staffName: ctx.staff_name || null };
+        let shop = await q(sb.from('shops').select('*').eq('user_id', shopId).maybeSingle());
+        if (!shop && me.role === 'staff') throw new Error("La boutique de votre employeur est introuvable.");
         if (!shop) {
           shop = await q(
             sb
@@ -94,12 +109,12 @@ export function ShopProvider({ user, children }) {
           q(sb.from('products').select('*').eq('archived', false).order('name')),
           q(sb.from('customers').select('*').order('created_at')),
           q(sb.from('prospects').select('*').order('created_at')),
-          q(sb.from('staff').select('id, name, failed_attempts, active, created_at').order('created_at')),
+          q(sb.from('staff').select('*').order('created_at')).then((rows) => rows.map(({ pin_hash, ...r }) => r)),
           fetchAllSales(),
           q(sb.from('stock_moves').select('*').order('id', { ascending: false }).limit(30)),
           q(sb.from('payments').select('*').order('created_at', { ascending: false }).limit(2000)).catch(() => []),
         ]);
-        const next = { shop, products, customers, prospects, staff, sales, moves, payments };
+        const next = { shop, products, customers, prospects, staff, sales, moves, payments, me };
         setData(next);
         try {
           localStorage.setItem(cacheKey, JSON.stringify(next));
@@ -330,6 +345,10 @@ export function ShopProvider({ user, children }) {
         return pin;
       },
       removeStaff: (id) => after(() => q(sb.rpc('remove_staff', { p_staff_id: id }))),
+      approveStaff: (id) => after(() => q(sb.rpc('approve_staff_request', { p_id: id }))),
+      rejectStaff: (id) => q(sb.from('staff_requests').delete().eq('id', id)),
+      staffRequests: () => q(sb.from('staff_requests').select('id, name, login, created_at').order('created_at')),
+      setEmployeePassword: (id, pw) => q(sb.rpc('set_employee_password', { p_staff_id: id, p_password: pw })),
       async verifyPin(id, pin) {
         const r = await q(sb.rpc('verify_staff_pin', { p_staff_id: id, p_pin: pin }));
         if (!r.ok) reload();
@@ -342,7 +361,7 @@ export function ShopProvider({ user, children }) {
   );
 
   const value = useMemo(
-    () => ({ ...data, user, loaded, sync, pending, actions, isAdmin }),
+    () => ({ ...data, me: data.me || { role: 'owner', shopId: user.id }, user, loaded, sync, pending, actions, isAdmin }),
     [data, user, loaded, sync, pending, actions, isAdmin],
   );
   return <ShopCtx.Provider value={value}>{children}</ShopCtx.Provider>;

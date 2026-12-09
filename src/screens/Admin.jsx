@@ -3,6 +3,7 @@ import { planInfo } from '../lib/plans.js';
 import { sb } from '../lib/supabase.js';
 import { DAY, PAYMENTS, errMsg, fmtTime, fmt, fmtDate, fmtIso, normPhone, plural, prettyPhone, todayIso, waLink } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast } from '../components/ui.jsx';
+import { Bubbles } from '../components/FeedbackChat.jsx';
 
 const LEAD_STATUS = [
   { id: 'a_contacter', label: 'À contacter', tone: 'neutral' },
@@ -111,7 +112,7 @@ function ShopDetail({ shop, onBack, onDeleted }) {
               {kpi(Number(c.sales), 'Ventes')}
               {kpi(Number(c.products), 'Produits')}
               {kpi(Number(c.out_of_stock), 'En rupture', c.out_of_stock ? 'bad' : '')}
-              {kpi(Number(c.staff), 'Vendeuses')}
+              {kpi(Number(c.staff), 'Vendeurs')}
               {kpi(Number(c.customers), 'Clients')}
               {kpi(Number(c.prospects), 'Prospects')}
             </div>
@@ -134,8 +135,43 @@ function ShopDetail({ shop, onBack, onDeleted }) {
           <p className="muted small">Par respect pour les boutiques, vous ne voyez ni leurs montants de vente, ni leurs clients, ni le détail de leurs ventes : seulement leur niveau d'activité.</p>
         </>
       )}
+      <ShopProducts shop={shop} />
       <DeleteShop shop={shop} onDeleted={onDeleted} />
     </div>
+  );
+}
+
+// Produits de la boutique (l'admin ne voit jamais ses ventes ni ses clients)
+function ShopProducts({ shop }) {
+  const [list, setList] = useState(null);
+  const [err, setErr] = useState('');
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    sb.rpc('admin_shop_products', { p_shop: shop.shop_id }).then(({ data, error }) => {
+      if (error) setErr(/could not find/i.test(error.message || '') ? 'Lancez la mise à jour « équipe » dans Supabase pour voir les produits.' : errMsg(error));
+      else setList(data || []);
+    });
+  }, [shop.shop_id]);
+  const shown = (list || []).filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <Card collapsible defaultOpen={false} title={'Produits' + (list ? ' (' + list.filter((p) => !p.archived).length + ')' : '')} icon="box" tone="violet">
+      <ErrorText>{err}</ErrorText>
+      {!list && !err && <div className="loading"><span className="spinner dark" /> Chargement…</div>}
+      {list && list.length > 8 && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un produit" />}
+      {list && !list.length && <Empty>Aucun produit pour l'instant.</Empty>}
+      <div className="list">
+        {shown.map((p) => (
+          <div className={'row' + (p.archived ? ' muted' : '')} key={p.id}>
+            {p.photo ? <img className="thumb" src={p.photo} alt="" width="40" height="40" /> : <span className="thumb ph"><Icon name="box" size={18} /></span>}
+            <div className="grow">
+              <div className="b">{p.name}</div>
+              <div className="muted small">{p.archived ? 'Archivé' : p.stock == null ? 'Stock illimité' : p.stock <= 0 ? 'Rupture' : 'En stock'}</div>
+            </div>
+            <span className="b">{fmt(p.price)}</span>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -383,13 +419,134 @@ function Leads() {
   );
 }
 
+// Vérifie que toutes les mises à jour SQL sont bien installées dans Supabase
+const CHECKS = [
+  { label: 'Ventes avec remise', rpc: 'create_sale', args: { p_items: [], p_customer_name: 'test', p_discount: 0 } },
+  { label: 'Geste commercial', rpc: 'add_goodwill', args: { p_sale_id: '00000000-0000-0000-0000-000000000000', p_amount: 1 } },
+  { label: 'Annulation de produits', rpc: 'cancel_sale_items', args: { p_sale_id: '00000000-0000-0000-0000-000000000000', p_items: [] } },
+  { label: 'Abonnements Pro / Premium', rpc: 'admin_set_plan', args: { p_shop: '00000000-0000-0000-0000-000000000000', p_plan: 'pro', p_months: 0 } },
+  { label: 'Supprimer une boutique', rpc: 'admin_delete_shop', args: { p_shop: '00000000-0000-0000-0000-000000000000' } },
+  { label: 'Premium illimité des admins', rpc: 'is_admin_shop', args: { p_shop: '00000000-0000-0000-0000-000000000000' } },
+  { label: 'Vitrine publique', rpc: 'vitrine', args: { p_slug: 'verification-yaltris' } },
+  { label: 'Fiche boutique (admin)', rpc: 'admin_shop_detail', args: { p_shop: '00000000-0000-0000-0000-000000000000' } },
+  { label: 'Comptes employés', rpc: 'approve_staff_request', args: { p_id: '00000000-0000-0000-0000-000000000000' } },
+  { label: 'Avis des adhérents', rpc: 'admin_feedback_threads', args: {} },
+  { label: 'Produits des boutiques (admin)', rpc: 'admin_shop_products', args: { p_shop: '00000000-0000-0000-0000-000000000000' } },
+];
+function Diagnostic() {
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    const out = [];
+    for (const c of CHECKS) {
+      const { error } = await sb.rpc(c.rpc, c.args);
+      const missing = !!error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message || ''));
+      out.push({ ...c, ok: !missing });
+    }
+    setRes(out);
+    setBusy(false);
+  }
+  const bad = res && res.filter((r) => !r.ok).length;
+  return (
+    <Card>
+      <div className="card-head"><h3><Icon name="check" size={18} /> Vérifier l'installation</h3></div>
+      <p className="muted small">Vérifie que toutes les fonctions de Yaltris sont bien installées dans Supabase.</p>
+      {res && (
+        <div className="diag">
+          {res.map((r) => (
+            <div key={r.rpc} className={'diag-row ' + (r.ok ? 'ok' : 'ko')}><Icon name={r.ok ? 'check' : 'x'} size={16} /> {r.label}</div>
+          ))}
+          <p className={bad ? 'premium-note' : 'ok b'}>{bad ? 'Il manque ' + bad + ' élément(s) : lancez le fichier « mise-a-jour-complete.sql » dans Supabase > SQL Editor.' : 'Tout est installé ✓'}</p>
+        </div>
+      )}
+      <Button block icon="check" busy={busy} onClick={run}>{res ? 'Vérifier à nouveau' : 'Vérifier'}</Button>
+    </Card>
+  );
+}
+
+// Discussions avec les adhérents (avis sur l'application)
+function AdminFeedback() {
+  const [threads, setThreads] = useState(null);
+  const [open, setOpen] = useState(null);
+  const [msgs, setMsgs] = useState([]);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const loadThreads = useCallback(async () => {
+    const { data, error } = await sb.rpc('admin_feedback_threads');
+    if (error) { setErr(/could not find/i.test(error.message || '') ? 'Lancez la mise à jour SQL « avis » dans Supabase.' : errMsg(error)); setThreads([]); return; }
+    setThreads(data || []);
+  }, []);
+  const loadThread = useCallback(async (shopId) => {
+    const { data, error } = await sb.rpc('admin_feedback_thread', { p_shop: shopId });
+    if (error) return setErr(errMsg(error));
+    setMsgs(data || []);
+  }, []);
+  useEffect(() => {
+    loadThreads();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') { if (open) loadThread(open.shop_id); else loadThreads(); } }, 20000);
+    return () => clearInterval(t);
+  }, [loadThreads, loadThread, open]);
+  async function reply() {
+    if (!text.trim()) return;
+    setBusy(true);
+    setErr('');
+    const { error } = await sb.rpc('admin_feedback_reply', { p_shop: open.shop_id, p_body: text.trim() });
+    setBusy(false);
+    if (error) return setErr(errMsg(error));
+    setText('');
+    loadThread(open.shop_id);
+  }
+  if (open) {
+    return (
+      <div className="stack">
+        <button className="set-back" onClick={() => { setOpen(null); loadThreads(); }}><Icon name="back" size={18} /> Toutes les discussions</button>
+        <Card>
+          <div className="card-head"><h3 data-notr>{open.shop_name || open.shop_email}</h3>{open.avg_rating ? <Pill tone="gold">★ {open.avg_rating}/5</Pill> : null}</div>
+          <Bubbles list={msgs} mine="admin" />
+          <div className="chat-compose">
+            <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Votre réponse…" />
+            <ErrorText>{err}</ErrorText>
+            <Button variant="primary" block icon="chat" busy={busy} onClick={reply}>Répondre</Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+  const all = threads || [];
+  const rated = all.filter((x) => x.avg_rating);
+  return (
+    <Card title="Avis des adhérents" icon="chat" tone="violet">
+      <ErrorText>{err}</ErrorText>
+      {rated.length > 0 && (
+        <p className="muted small">Note moyenne : <b>★ {(rated.reduce((t, x) => t + Number(x.avg_rating), 0) / rated.length).toFixed(1)}/5</b> · {plural(rated.length, 'boutique a noté', 'boutiques ont noté')}</p>
+      )}
+      {threads === null ? <div className="loading"><span className="spinner dark" /> Chargement…</div> : !all.length ? <Empty>Aucun message pour l'instant. Les boutiques écrivent depuis Réglages → Votre avis.</Empty> : (
+        <div className="list">
+          {all.map((x) => (
+            <button className="row clickable" key={x.shop_id} onClick={() => { setOpen(x); loadThread(x.shop_id); }}>
+              <div className="grow">
+                <div className="b" data-notr>{x.shop_name || x.shop_email}</div>
+                <div className="muted small ellipsis" data-notr>{x.last_sender === 'admin' ? 'Vous : ' : ''}{x.last_body}</div>
+              </div>
+              {x.avg_rating ? <span className="muted small">★ {x.avg_rating}</span> : null}
+              {Number(x.unread) > 0 && <span className="set-badge">{x.unread}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export function Admin() {
   const [view, setView] = useState('shops');
   return (
     <div className="stack-lg">
       <div className="admin-banner"><Icon name="shield" size={18} /> Espace Admin : visible uniquement par vous</div>
-      <Segmented value={view} options={[{ id: 'shops', label: 'Boutiques' }, { id: 'leads', label: 'Prospection' }]} onChange={setView} />
-      {view === 'shops' ? <Shops /> : <Leads />}
+      <Segmented value={view} options={[{ id: 'shops', label: 'Boutiques' }, { id: 'avis', label: 'Avis' }, { id: 'leads', label: 'Prospection' }]} onChange={setView} />
+      {view === 'shops' ? <><Diagnostic /><Shops /></> : view === 'avis' ? <AdminFeedback /> : <Leads />}
     </div>
   );
 }

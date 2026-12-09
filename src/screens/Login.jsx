@@ -5,7 +5,7 @@ import { LangPicker } from '../components/LangPicker.jsx';
 
 function authError(e) {
   const m = ((e && e.message) || '').toLowerCase();
-  if (m.includes('invalid login')) return 'Email ou mot de passe incorrect.';
+  if (m.includes('invalid login')) return 'Identifiant ou mot de passe incorrect.';
   if (m.includes('not confirmed')) return "Confirmez d'abord votre adresse email (lien reçu par email).";
   if (m.includes('already registered')) return 'Un compte existe déjà avec cet email. Connectez-vous.';
   if (m.includes('rate limit')) return 'Trop de tentatives. Réessayez dans quelques minutes.';
@@ -14,7 +14,83 @@ function authError(e) {
 }
 const siteUrl = () => location.origin + location.pathname;
 
+// Adresse de connexion d'un employé, fabriquée à partir de l'identifiant de l'entreprise
+export const staffEmail = (code, login) => login.trim().toLowerCase() + '@' + code.trim().toLowerCase() + '.yaltris.app';
+
+// Espace employé : connexion avec l'identifiant de l'entreprise, ou demande d'accès
+function StaffLogin() {
+  const [req, setReq] = useState(false);
+  const [code, setCode] = useState(() => { try { return localStorage.getItem('yak_company_code') || ''; } catch (e) { return ''; } });
+  const [login, setLogin] = useState('');
+  const [name, setName] = useState('');
+  const [pwd, setPwd] = useState('');
+  const [pwd2, setPwd2] = useState('');
+  const [err, setErr] = useState('');
+  const [ok, setOk] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    setErr('');
+    setOk('');
+    if (!sb) return;
+    const c = code.trim().toUpperCase();
+    const l = login.trim().toLowerCase();
+    if (!c) return setErr("Saisissez l'identifiant de l'entreprise (donné par votre chef d'entreprise).");
+    if (!/^[a-z0-9._-]{3,30}$/.test(l)) return setErr('Votre identifiant : 3 à 30 lettres ou chiffres, sans espace ni accent.');
+    if (pwd.length < 6) return setErr('Le mot de passe doit contenir au moins 6 caractères.');
+    try { localStorage.setItem('yak_company_code', c); } catch (e2) { /* ignoré */ }
+    setBusy(true);
+    if (req) {
+      if (name.trim().length < 2) { setBusy(false); return setErr('Saisissez votre nom.'); }
+      if (pwd !== pwd2) { setBusy(false); return setErr('Les deux mots de passe ne sont pas identiques.'); }
+      const { error } = await sb.rpc('request_staff_access', { p_code: c, p_name: name.trim(), p_login: l, p_password: pwd });
+      setBusy(false);
+      if (error) return setErr(error.message && !/fetch|network/i.test(error.message) ? error.message : authError(error));
+      setReq(false);
+      setPwd('');
+      setPwd2('');
+      setOk("Demande envoyée ✓ Votre chef d'entreprise doit la valider. Ensuite, connectez-vous ici avec votre identifiant « " + l + ' ».');
+      return;
+    }
+    const r = await sb.auth.signInWithPassword({ email: staffEmail(c, l), password: pwd });
+    setBusy(false);
+    if (r.error) return setErr(/invalid login/i.test(r.error.message || '') ? "Identifiant ou mot de passe incorrect, ou demande pas encore validée par votre chef d'entreprise." : authError(r.error));
+  }
+  return (
+    <>
+      <h2>{req ? "Demander un accès employé" : 'Connexion employé'}</h2>
+      <Field label="Identifiant de l'entreprise">
+        <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Ex. YAL4K7P2" autoCapitalize="characters" autoComplete="organization" />
+      </Field>
+      {req && (
+        <Field label="Votre nom">
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Awa Ndiaye" autoComplete="name" />
+        </Field>
+      )}
+      <Field label={req ? 'Choisissez votre identifiant' : 'Votre identifiant'}>
+        <input value={login} onChange={(e) => setLogin(e.target.value.toLowerCase().replace(/\s/g, ''))} placeholder="Ex. awa" autoCapitalize="none" autoComplete="username" />
+      </Field>
+      <Field label={req ? 'Choisissez votre mot de passe' : 'Mot de passe'}>
+        <PasswordInput value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder="6 caractères minimum" autoComplete={req ? 'new-password' : 'current-password'} />
+      </Field>
+      {req && (
+        <Field label="Confirmez le mot de passe">
+          <PasswordInput value={pwd2} onChange={(e) => setPwd2(e.target.value)} placeholder="Le même mot de passe" autoComplete="new-password" />
+        </Field>
+      )}
+      <ErrorText>{err}</ErrorText>
+      {ok && <div className="okmsg">{ok}</div>}
+      <Button variant="primary" block icon={req ? 'userplus' : 'login'} busy={busy} onClick={submit} type="submit">{req ? 'Envoyer ma demande' : 'Se connecter'}</Button>
+      <button type="button" className="link" onClick={() => { setReq(!req); setErr(''); setOk(''); }}>
+        {req ? 'Se connecter' : 'Demander un accès'}
+      </button>
+      {!req && <p className="muted small center">Mot de passe oublié ? Demandez à votre chef d'entreprise de vous en donner un nouveau.</p>}
+    </>
+  );
+}
+
 export function Login() {
+  const [who, setWho] = useState('owner');
   const [mode, setMode] = useState('login');
   const [company, setCompany] = useState('');
   const [email, setEmail] = useState('');
@@ -68,7 +144,12 @@ export function Login() {
         <p className="tagline">Chaque client compte</p>
         <p>Caisse, stock et suivi des clients, dans votre poche.</p>
       </div>
-      <form className="login-card" onSubmit={submit} noValidate>
+      <form className="login-card" onSubmit={who === 'owner' ? submit : (e) => e.preventDefault()} noValidate>
+        <div className="who-switch" role="tablist">
+          <button type="button" role="tab" aria-selected={who === 'owner'} className={who === 'owner' ? 'on' : ''} onClick={() => setWho('owner')}>Chef d'entreprise</button>
+          <button type="button" role="tab" aria-selected={who === 'staff'} className={who === 'staff' ? 'on' : ''} onClick={() => setWho('staff')}>Employé</button>
+        </div>
+        {who === 'staff' ? <StaffLogin /> : (<>
         <h2>{signup ? 'Créer le compte de votre entreprise' : 'Connexion à votre espace vente'}</h2>
         {signup && (
           <Field label="Nom de l'entreprise">
@@ -95,12 +176,14 @@ export function Login() {
           {signup ? 'Se connecter' : 'Créer un compte'}
         </button>
         {!signup && <button type="button" className="link muted" onClick={forgot}>Mot de passe oublié</button>}
+        </>)}
       </form>
       <div className="legal-links">
         <a href="./confidentialite.html">Confidentialité</a>
         <a href="./conditions.html">Conditions</a>
         <a href="./supprimer-compte.html">Supprimer un compte</a>
       </div>
+      <p className="provided-by" data-notr>Service fourni par <b>Madeyla</b></p>
     </div>
   );
 }

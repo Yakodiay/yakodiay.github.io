@@ -35,12 +35,17 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
         });
       })
       .catch(() => {});
-    // Nouvelle version installée : recharge une fois pour l'afficher
-    let reloaded = false;
+    // Nouvelle version installée : on recharge seulement quand l'appli est en arrière-plan,
+    // jamais pendant qu'on tape (et pas à la toute première visite).
+    const hadController = !!navigator.serviceWorker.controller;
+    let pendingReload = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloaded) return;
-      reloaded = true;
-      window.location.reload();
+      if (!hadController || pendingReload) return;
+      pendingReload = true;
+      if (document.visibilityState === 'hidden') window.location.reload();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (pendingReload && document.visibilityState === 'hidden') window.location.reload();
     });
   });
 }

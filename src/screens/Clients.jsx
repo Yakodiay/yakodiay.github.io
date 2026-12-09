@@ -4,7 +4,7 @@ import {
   DELIVERY, PAYMENTS, capFirst, capName, normPhone, deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, liveItems, liveQty, plural, prettyPhone, receiptNo, todayIso,
 } from '../lib/format.js';
 import { customerStats, prospectAlert, remainingOf, zonesOf } from '../lib/clients.js';
-import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Pill, Segmented, WhatsAppComposer, useToast } from '../components/ui.jsx';
+import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Pill, RelanceButton, SaveButton, Segmented, WhatsAppComposer, useToast } from '../components/ui.jsx';
 import { canPickContacts, parseVcf, pickContacts, saveContacts } from '../lib/contacts.js';
 import { DictateButton, DictateChain, VoiceNote } from '../components/Voice.jsx';
 import { CancelItems } from '../components/CancelItems.jsx';
@@ -186,6 +186,8 @@ function ClientDetail({ client, onBack, openReceipt }) {
   const [eName, setEName] = useState(client.name || '');
   const [ePhone, setEPhone] = useState(client.phone ? prettyPhone(client.phone) : '');
   const [editErr, setEditErr] = useState('');
+  const snap = JSON.stringify([notes, follow, zone, address]);
+  const [savedSnap, setSavedSnap] = useState(snap); // rien à enregistrer tant qu'on ne modifie pas
 
   // Modifier le nom, le numéro ou l'adresse (l'historique des achats reste lié au client)
   async function saveIdentity() {
@@ -212,6 +214,7 @@ function ClientDetail({ client, onBack, openReceipt }) {
     setErr('');
     try {
       await actions.updateCustomer(client.id, { notes: notes.trim(), follow_up: follow || null, zone: zone.trim(), address: address.trim() });
+      setSavedSnap(snap);
       toast('Fiche enregistrée');
     } catch (e) {
       setErr(errMsg(e));
@@ -294,17 +297,14 @@ function ClientDetail({ client, onBack, openReceipt }) {
       </Field>
       <Field label="Date de relance"><input type="date" value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>
       <ErrorText>{err}</ErrorText>
-      <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer la fiche</Button>
+      <SaveButton saved={savedSnap === snap} busy={busy} onClick={save} savedLabel="Fiche enregistrée">Enregistrer la fiche</SaveButton>
 
       <h4 className="sub">Note vocale</h4>
       <VoiceNote value={client.voice_note} onSave={saveVoice} busy={busy} />
 
       {client.phone && (
-        <>
-          <h4 className="sub">Relancer sur WhatsApp</h4>
-          <WhatsAppComposer phone={client.phone} label="Envoyer la relance"
-            initial={fillMessage(shop, 'msg_client', { cliente: client.name, zone: client.zone || '' })} />
-        </>
+        <RelanceButton phone={client.phone} followUp={client.follow_up}
+          initial={fillMessage(shop, 'msg_client', { cliente: client.name, zone: client.zone || '' })} />
       )}
 
       <GoodwillSection sales={st.all.filter((s) => s.status === 'paid' && s.total > 0 && !s.pending)} />
@@ -491,9 +491,12 @@ function ProspectDetail({ p, onBack, goSell }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const al = prospectAlert(p, (shop && shop.inactivity_days) || 30);
+  const pSnap = JSON.stringify([notes, follow, zone]);
+  const [pSavedSnap, setPSavedSnap] = useState(pSnap);
   async function save() {
     try {
       await actions.updateProspect(p.id, { notes: notes.trim(), follow_up: follow || null, zone: zone.trim() });
+      setPSavedSnap(pSnap);
       toast('Prospect enregistré');
     } catch (e) {
       setErr(errMsg(e));
@@ -539,11 +542,11 @@ function ProspectDetail({ p, onBack, goSell }) {
       <Field label="Date de relance"><input type="date" value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>
       <ErrorText>{err}</ErrorText>
       <div className="stack">
-        <Button variant="primary" block icon="save" onClick={save}>Enregistrer</Button>
+        <SaveButton saved={pSavedSnap === pSnap} onClick={save} savedLabel="Fiche enregistrée">Enregistrer</SaveButton>
         <h4 className="sub">Note vocale</h4>
         <VoiceNote value={p.voice_note} onSave={saveVoice} busy={busy} />
         {p.phone && (
-          <WhatsAppComposer phone={p.phone} label="Envoyer la relance"
+          <RelanceButton phone={p.phone} followUp={p.follow_up}
             initial={fillMessage(shop, 'msg_prospect', { cliente: p.name, interet: p.interest || 'nos produits', zone: p.zone || '' })} />
         )}
         <Button block icon="sale" onClick={() => goSell({ name: p.name, phone: p.phone || '' })}>Conclure une vente</Button>

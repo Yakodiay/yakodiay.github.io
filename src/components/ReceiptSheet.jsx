@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useShop } from '../lib/store.jsx';
-import { deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, paymentLabel, prettyPhone, receiptNo, todayIso } from '../lib/format.js';
+import { deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, paymentLabel, prettyPhone, receiptNo, todayIso, waLink } from '../lib/format.js';
 import { remainingOf } from '../lib/clients.js';
 import { buildReceiptPdf, downloadFile, shareReceipt } from '../lib/receipt.js';
 import { ErrorText, Icon, Pill, Sheet, useToast } from './ui.jsx';
@@ -24,6 +24,27 @@ export function ReceiptSheet({ sale: initial, onClose }) {
     montant: fmt(sale.total),
   }) + (rest > 0 ? ' Reste à payer : ' + fmt(rest) + (sale.due_date ? ' avant le ' + fmtIso(sale.due_date) : '') + '.' : '');
 
+  // Reçu écrit, envoyé directement dans la discussion WhatsApp du client
+  function receiptText() {
+    const lines = (sale.sale_items || [])
+      .map((l) => ({ ...l, q: l.qty - (l.cancelled_qty || 0) }))
+      .filter((l) => l.q > 0)
+      .map((l) => '• ' + l.q + ' × ' + l.name + ' : ' + fmt(l.q * l.unit_price));
+    const parts = [
+      message,
+      '',
+      '🧾 *' + ((shop && shop.company) || 'Reçu') + '* · ' + receiptNo(sale) + ' · ' + fmtDate(sale.created_at),
+      ...lines,
+    ];
+    if (sale.discount > 0) parts.push('Remise : − ' + fmt(sale.discount));
+    if (sale.goodwill > 0) parts.push('Geste commercial : − ' + fmt(sale.goodwill));
+    parts.push('*Total : ' + fmt(sale.total) + '* (' + paymentLabel(sale.payment_method) + ')');
+    if (rest > 0) parts.push('Reste à payer : ' + fmt(rest) + (sale.due_date ? ' avant le ' + fmtIso(sale.due_date) : ''));
+    return parts.join('\n');
+  }
+  function sendToClient() {
+    window.open(waLink(sale.customer_phone, receiptText()), '_blank', 'noopener');
+  }
   async function send() {
     setBusy('share');
     setErr('');
@@ -51,7 +72,7 @@ export function ReceiptSheet({ sale: initial, onClose }) {
         </div>
         <div className="receipt-meta">
           <span>Client : <b>{sale.customer_name}</b>{sale.customer_phone ? ' · ' + prettyPhone(sale.customer_phone) : ''}</span>
-          {sale.staff_name && <span>Vendeuse : {sale.staff_name}</span>}
+          {sale.staff_name && <span>Vendeur : {sale.staff_name}</span>}
           <span>Paiement : {paymentLabel(sale.payment_method)}</span>
         </div>
         <div className="receipt-lines">
@@ -95,9 +116,14 @@ export function ReceiptSheet({ sale: initial, onClose }) {
         )}
       </div>
       <ErrorText>{err}</ErrorText>
+      {!sale.pending && !cancelled && sale.customer_phone && (
+        <button className="btn whatsapp block" onClick={sendToClient}>
+          <Icon name="chat" size={18} /> Envoyer le reçu à {prettyPhone(sale.customer_phone)}
+        </button>
+      )}
       {!sale.pending && !cancelled && (
-        <button className="btn whatsapp block" onClick={send} disabled={busy === 'share'}>
-          {busy === 'share' ? <span className="spinner" /> : <Icon name="chat" size={18} />} Envoyer le reçu PDF sur WhatsApp
+        <button className={'btn block' + (sale.customer_phone ? '' : ' whatsapp')} onClick={send} disabled={busy === 'share'}>
+          {busy === 'share' ? <span className="spinner" /> : <Icon name={sale.customer_phone ? 'download' : 'chat'} size={18} />} {sale.customer_phone ? 'Partager le reçu en PDF' : 'Envoyer le reçu PDF sur WhatsApp'}
         </button>
       )}
       {!sale.pending && (

@@ -17,7 +17,8 @@ const FILTERS = [
 ];
 
 export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked, go }) {
-  const { products, staff, pending, customers, actions } = useShop();
+  const { products, staff, pending, customers, actions, me } = useShop();
+  const isStaff = me && me.role === 'staff';
   const toast = useToast();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -51,7 +52,8 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
     }
   }, [prefill, clearPrefill]);
 
-  const team = staff.filter((m) => m.active);
+  // vendeurs « au code » (sur le téléphone du chef) ; un employé connecté vend en son nom
+  const team = isStaff ? [] : staff.filter((m) => m.active && !m.user_id);
   const zones = useMemo(() => zonesOf(customers), [customers]);
   const seller = team.find((m) => m.id === sellerId);
   const isUnlocked = seller && unlocked === seller.id;
@@ -139,7 +141,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
     setErr('');
     if (!lines.length) return setErr('Ajoutez au moins un produit au panier.');
     if (!name.trim()) return setErr('Saisissez le nom du client.');
-    if (team.length && !seller) return setErr('Choisissez la vendeuse avant de valider.');
+    if (team.length && !seller) return setErr('Choisissez le vendeur avant de valider.');
     if (seller && !isUnlocked && !/^\d{4}$/.test(pin)) return setErr('Saisissez le code à 4 chiffres de ' + seller.name + '.');
     if (delivery && !zone.trim()) return setErr('Indiquez la zone de livraison.');
     if (discRaw > subtotal) return setErr('La remise dépasse le montant de la vente.');
@@ -162,7 +164,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
     if (!name.trim()) return setErr('Saisissez le nom du client.');
     if (!lines.length) return setErr('Ajoutez au moins un produit au panier.');
     if (team.length) {
-      if (!seller) return setErr('Choisissez la vendeuse avant de valider.');
+      if (!seller) return setErr('Choisissez le vendeur avant de valider.');
       if (!isUnlocked) {
         if (seller.failed_attempts >= 5) return setErr('Accès bloqué pour ' + seller.name + '. Le responsable doit réinitialiser son code (Synthèse > Équipe).');
         if (!/^\d{4}$/.test(pin)) return setErr('Saisissez le code à 4 chiffres de ' + seller.name + '.');
@@ -195,7 +197,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
     };
     setBusy(true);
     try {
-      const sale = await actions.createSale({ items: lines, customerName: name.trim(), customerPhone: phone.trim(), payment: method, staff: seller || null, extras });
+      const sale = await actions.createSale({ items: lines, customerName: name.trim(), customerPhone: phone.trim(), payment: method, staff: isStaff ? { id: me.staffId, name: me.staffName } : seller || null, extras });
       confetti();
       setCart({});
       setName('');
@@ -351,9 +353,12 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
                 ))}
               </div>
             )}
+            {isStaff ? (
+              <div className="unlocked"><span><Icon name="user" size={16} /> Vendeur : {me.staffName}</span></div>
+            ) : (<>
             <div className="frow">
               <label className="lf">
-                <span>Vendeuse</span>
+                <span>Vendeur</span>
                 <select value={sellerId} onChange={(e) => { setSellerId(e.target.value); setUnlocked(null); setPin(''); }}>
                   <option value="">{team.length ? 'Choisir…' : 'Non précisé'}</option>
                   {team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -368,6 +373,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
                 placeholder={'Code de ' + seller.name + ' (4 chiffres)'} autoComplete="off" />
             )}
             {isUnlocked && <div className="unlocked"><span><Icon name="check" size={16} /> Caisse ouverte pour {seller.name}</span></div>}
+            </>)}
 
             <label className="check">
               <input type="checkbox" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />

@@ -5,7 +5,7 @@ import { DEFAULT_MESSAGES, errMsg, fmt, fmtIso, fmtTime, messageTemplate, plural
 import { exportProducts, exportSales } from '../lib/exports.js';
 import { saveContacts } from '../lib/contacts.js';
 import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoPrice } from '../lib/plans.js';
-import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast } from '../components/ui.jsx';
+import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
 import { langInfo } from '../lib/i18n.js';
@@ -14,6 +14,8 @@ import { Summary } from './Summary.jsx';
 import { Clients, useClientAlerts } from './Clients.jsx';
 import { Products } from './Products.jsx';
 import { Admin } from './Admin.jsx';
+import { Team } from './Summary.jsx';
+import { FeedbackChat } from '../components/FeedbackChat.jsx';
 import {
   NOTIF_CATS, askPermission, dailyReminders, futureReminders, getPrefs, notifPermission, notifSupported, notify, registerPeriodic, saveSnapshot, setPrefs,
 } from '../lib/notify.js';
@@ -200,6 +202,8 @@ function VitrineSettings() {
 }
 
 function AccountSettings() {
+  const { me } = useShop();
+  const isStaff = me && me.role === 'staff';
   const toast = useToast();
   const [email, setEmail] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -244,9 +248,9 @@ function AccountSettings() {
   }
   return (
     <div className="account">
-      <div className="account-email"><Icon name="mail" size={16} /> <span data-notr>{email}</span></div>
-      <div className="grid2">
-        <Button small icon="mail" onClick={() => { setOpen(open === 'email' ? '' : 'email'); setErr(''); }}>Email</Button>
+      <div className="account-email"><Icon name={isStaff ? 'user' : 'mail'} size={16} /> <span data-notr>{isStaff ? me.staffName + ' · ' + email.split('@')[0] : email}</span></div>
+      <div className={isStaff ? '' : 'grid2'}>
+        {!isStaff && <Button small icon="mail" onClick={() => { setOpen(open === 'email' ? '' : 'email'); setErr(''); }}>Email</Button>}
         <Button small icon="key" onClick={() => { setOpen(open === 'pwd' ? '' : 'pwd'); setErr(''); }}>Mot de passe</Button>
       </div>
       {open === 'email' && (
@@ -344,8 +348,9 @@ function Paywall({ onSettings }) {
   );
 }
 
-function Settings({ onClose }) {
-  const { shop, sales, products, customers, actions } = useShop();
+function Settings({ onClose, unread }) {
+  const { shop, sales, products, customers, actions, me } = useShop();
+  const isStaff = me && me.role === 'staff';
   const toast = useToast();
   const [f, setF] = useState({
     company: (shop && shop.company) || '',
@@ -361,9 +366,14 @@ function Settings({ onClose }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const [savedF, setSavedF] = useState(() => JSON.stringify(f));
   // la boutique peut finir de charger après l'ouverture des réglages
   useEffect(() => {
-    if (shop && !f.company && shop.company) setF((x) => ({ ...x, company: shop.company, phone: x.phone || shop.phone || '', address: x.address || shop.address || '' }));
+    if (shop && !f.company && shop.company) {
+      const nf = { ...f, company: shop.company, phone: f.phone || shop.phone || '', address: f.address || shop.address || '' };
+      setF(nf);
+      setSavedF(JSON.stringify(nf));
+    }
   }, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
@@ -371,6 +381,7 @@ function Settings({ onClose }) {
     setErr('');
     try {
       await actions.updateShop({ ...f, inactivity_days: Number(f.inactivity_days) });
+      setSavedF(JSON.stringify(f));
       toast('Informations enregistrées');
     } catch (e) {
       setErr(errMsg(e));
@@ -415,6 +426,8 @@ function Settings({ onClose }) {
     data: { title: 'Contacts et exports', icon: 'download', color: 'teal' },
     account: { title: 'Mon compte', icon: 'user', color: 'gray' },
     help: { title: 'Aide et confidentialité', icon: 'shield', color: 'indigo' },
+    team: { title: 'Équipe et employés', icon: 'users', color: 'violet' },
+    avis: { title: 'Votre avis', icon: 'chat', color: 'pink' },
   };
   const Row = ({ id, value, children }) => (
     <button type="button" className="set-row" onClick={() => setPage(id)}>
@@ -427,7 +440,7 @@ function Settings({ onClose }) {
   const saveBtn = (
     <>
       <ErrorText>{err}</ErrorText>
-      <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer</Button>
+      <SaveButton saved={savedF === JSON.stringify(f)} busy={busy} onClick={save} />
     </>
   );
 
@@ -471,6 +484,8 @@ function Settings({ onClose }) {
             </>
           )}
           {page === 'notif' && <NotificationSettings />}
+          {page === 'team' && <Team />}
+          {page === 'avis' && <FeedbackChat />}
           {page === 'alerts' && (
             <>
               <Field label="Alerter quand un client ou un prospect n'a pas donné de nouvelles depuis">
@@ -535,18 +550,18 @@ function Settings({ onClose }) {
         <button type="button" className="set-profile" onClick={() => setPage('account')}>
           <span className="set-avatar" data-notr>{initials}</span>
           <span className="set-pinfo">
-            <b data-notr>{(shop && shop.company) || 'Ma boutique'}</b>
-            <small data-notr>{showMail ? email : maskMail(email)}</small>
+            <b data-notr>{isStaff ? me.staffName : (shop && shop.company) || 'Ma boutique'}</b>
+            <small data-notr>{isStaff ? 'Employé · ' + ((shop && shop.company) || '') : showMail ? email : maskMail(email)}</small>
           </span>
           <span className="set-chev"><Icon name="chevron" size={18} /></span>
         </button>
-        <button type="button" className="set-row slim" onClick={() => setShowMail(!showMail)}>
+        {!isStaff && <button type="button" className="set-row slim" onClick={() => setShowMail(!showMail)}>
           <span className="set-label muted">{showMail ? 'Cacher mes coordonnées' : 'Afficher mes coordonnées'}</span>
           <Icon name={showMail ? 'eyeoff' : 'eye'} size={18} />
-        </button>
+        </button>}
       </div>
 
-      {(!info.active || (info.plan === 'trial' && info.daysLeft <= 3)) && (
+      {!isStaff && (!info.active || (info.plan === 'trial' && info.daysLeft <= 3)) && (
         <div className="set-group">
           <button type="button" className="set-row" onClick={() => setPage('plan')}>
             <span className="set-label">{!info.active ? 'Abonnement terminé : choisir Pro ou Premium' : 'Fin de l\'essai bientôt'}</span>
@@ -556,19 +571,25 @@ function Settings({ onClose }) {
         </div>
       )}
 
+      {!isStaff && (
+        <div className="set-group">
+          <Row id="plan" value={planValue}>Abonnement</Row>
+          <Row id="vitrine" value={vitrineState}>Vitrine</Row>
+        </div>
+      )}
       <div className="set-group">
-        <Row id="plan" value={planValue}>Abonnement</Row>
-        <Row id="vitrine" value={vitrineState}>Vitrine</Row>
-      </div>
-      <div className="set-group">
-        <Row id="shop" />
-        <Row id="messages" />
+        {!isStaff && <Row id="shop" />}
+        {!isStaff && <Row id="team">Équipe et employés</Row>}
+        {!isStaff && <Row id="messages" />}
         <Row id="notif" value={notifOn ? 'Oui' : 'Non'} />
-        <Row id="alerts" value={f.inactivity_days + ' j'} />
+        {!isStaff && <Row id="alerts" value={f.inactivity_days + ' j'} />}
       </div>
       <div className="set-group">
         <Row id="lang" value={langInfo().label} />
-        <Row id="data" />
+        {!isStaff && <Row id="data" />}
+      </div>
+      <div className="set-group">
+        <Row id="avis" value={unread ? unread + ' nouveau' + (unread > 1 ? 'x' : '') : null}>Votre avis · écrire à Madeyla</Row>
       </div>
       <div className="set-group">
         <Row id="account" />
@@ -585,7 +606,7 @@ function Settings({ onClose }) {
 }
 
 export function Shell() {
-  const { shop, sync, loaded, pending, isAdmin } = useShop();
+  const { shop, sync, loaded, pending, isAdmin, me } = useShop();
   const plan = planInfo(shop);
   const tabs = isAdmin ? [...TABS, { id: 'admin', label: 'Admin', icon: 'shield' }] : TABS;
   const alerts = useClientAlerts();
@@ -600,6 +621,20 @@ export function Shell() {
     } catch (e) { /* adresse illisible */ }
     return 'sale';
   });
+  // réponses de Madeyla pas encore lues (point sur la roue des réglages)
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (!loaded) return undefined;
+    let stop = false;
+    const check = () => sb.from('feedback_messages').select('id, sender, read_at').eq('sender', 'admin')
+      .then(({ data }) => { if (!stop) setUnread((data || []).filter((m) => !m.read_at).length); }, () => {});
+    check();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') check(); }, 60000);
+    const onRead = () => setUnread(0);
+    window.addEventListener('yak-feedback-read', onRead);
+    document.addEventListener('visibilitychange', check);
+    return () => { stop = true; clearInterval(t); document.removeEventListener('visibilitychange', check); window.removeEventListener('yak-feedback-read', onRead); };
+  }, [loaded, tab]);
   // Glisser le doigt à gauche / à droite pour passer d'un onglet à l'autre
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
@@ -675,7 +710,7 @@ export function Shell() {
   const [settings, setSettings] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const [prefill, setPrefill] = useState(null);
-  const [unlocked, setUnlocked] = useState(null); // vendeuse déverrouillée sur ce téléphone
+  const [unlocked, setUnlocked] = useState(null); // vendeur déverrouillé sur ce téléphone
   const [intent, setIntent] = useState(null); // ouverture directe d'une vue (ex. Commandes)
 
   useEffect(() => {
@@ -709,7 +744,8 @@ export function Shell() {
             <i /><em>{pending.length ? pending.length + ' en attente' : s.label}</em>
           </span>
           <span className="clock">{clock}</span>
-          <button className="icon-btn light" onClick={() => setSettings(true)} aria-label="Réglages">
+          <button className="icon-btn light gear" onClick={() => setSettings(true)} aria-label="Réglages">
+            {unread > 0 && <span className="gear-dot" aria-label={unread + " message(s) de Madeyla"} />}
             <Icon name="settings" />
           </button>
         </div>
@@ -723,6 +759,13 @@ export function Shell() {
       <main className={"screen" + (slide ? " slide-" + slide : "")} key={tab} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { if (touch.current) resetDrag(touch.current.el, true); touch.current = null; }}>
         {!loaded ? (
           <div className="loading"><span className="spinner dark" /> Chargement de votre boutique…</div>
+        ) : me && me.role === 'disabled' ? (
+          <div className="paywall">
+            <div className="paywall-icon"><Icon name="lock" size={30} /></div>
+            <h2>Votre accès a été retiré</h2>
+            <p className="muted">Demandez à votre chef d'entreprise de vous redonner un accès.</p>
+            <Button block icon="logout" onClick={() => sb.auth.signOut()}>Se déconnecter</Button>
+          </div>
         ) : !plan.active && !isAdmin ? (
           <Paywall onSettings={() => setSettings(true)} />
         ) : (
@@ -747,7 +790,7 @@ export function Shell() {
         ))}
       </nav>}
 
-      {settings && <Settings onClose={() => setSettings(false)} />}
+      {settings && <Settings onClose={() => setSettings(false)} unread={unread} />}
       {receipt && <ReceiptSheet sale={receipt} onClose={() => setReceipt(null)} />}
     </div>
   );

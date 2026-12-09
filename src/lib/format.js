@@ -43,9 +43,12 @@ export function receiptNo(sale) {
 
 /** Chiffres uniquement ; un numéro sénégalais à 9 chiffres reçoit l'indicatif 221. */
 export function normPhone(p) {
-  const d = String(p || '').replace(/\D/g, '');
+  let d = String(p || '').replace(/\D/g, '');
   if (!d) return '';
-  return d.length === 9 ? '221' + d : d;
+  if (d.startsWith('00')) d = d.slice(2); // 00 33 … ou 00 221 …
+  if (d.length === 9) return '221' + d; // numéro sénégalais sans indicatif
+  if (d.length === 10 && d[0] === '0') return '33' + d.slice(1); // numéro français 06 / 07 …
+  return d;
 }
 export function prettyPhone(p) {
   const d = normPhone(p);

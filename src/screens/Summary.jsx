@@ -1,5 +1,5 @@
 import { t } from '../lib/i18n.js';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { DAY, PAYMENTS, dayKey, dayLabel, errMsg, fmt, fmtDate, fmtIso, fmtTime, plural, receiptNo, todayIso } from '../lib/format.js';
 import { remainingOf } from '../lib/clients.js';
@@ -32,7 +32,66 @@ function periodRange(period, from, to) {
   return [0, Infinity];
 }
 
-function Team() {
+// Demandes d'accès des employés, et identifiant de l'entreprise à leur donner
+function StaffAccess() {
+  const { shop, actions } = useShop();
+  const toast = useToast();
+  const [reqs, setReqs] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState('');
+  const code = (shop && shop.code) || '';
+  const load = useCallback(() => {
+    actions.staffRequests().then(setReqs).catch(() => setReqs([]));
+  }, [actions]);
+  useEffect(() => { load(); }, [load]);
+  async function decide(r, ok) {
+    setBusy(r.id);
+    setErr('');
+    try {
+      if (ok) {
+        await actions.approveStaff(r.id);
+        toast(r.name + ' peut maintenant se connecter ✓');
+      } else {
+        await actions.rejectStaff(r.id);
+        toast('Demande refusée');
+      }
+      load();
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+    setBusy(null);
+  }
+  const invite = "Bonjour, pour te connecter à Yaltris (" + ((shop && shop.company) || 'notre boutique') + ") : ouvre https://yakodiay.github.io, touche « Employé » puis « Demander un accès ». Identifiant de l'entreprise : " + code;
+  return (
+    <div className="staff-access">
+      {code ? (
+        <div className="company-code">
+          <div><small>Identifiant de l'entreprise</small><b data-notr>{code}</b></div>
+          <button type="button" className="icon-btn" aria-label="Copier l'identifiant" onClick={() => { try { navigator.clipboard.writeText(code); toast('Identifiant copié'); } catch (e) { /* ignoré */ } }}><Icon name="copy" size={18} /></button>
+          <a className="icon-btn wa" href={'https://wa.me/?text=' + encodeURIComponent(invite)} target="_blank" rel="noopener noreferrer" aria-label="Envoyer par WhatsApp"><Icon name="chat" size={18} /></a>
+        </div>
+      ) : (
+        <p className="premium-note"><Icon name="info" size={16} /><span>Lancez la mise à jour « équipe » dans Supabase pour obtenir l'identifiant de votre entreprise.</span></p>
+      )}
+      <p className="muted small">Vos employés se connectent avec cet identifiant, leur identifiant personnel et leur mot de passe. Vous seul validez leurs demandes ; chacun ne voit que ses propres ventes.</p>
+      {reqs && reqs.length > 0 && (
+        <div className="list">
+          <h4 className="sub">Demandes en attente</h4>
+          {reqs.map((r) => (
+            <div className="row wrap req" key={r.id}>
+              <div className="grow"><div className="b">{r.name}</div><div className="muted small">Identifiant : {r.login}</div></div>
+              <Button small variant="primary" icon="check" busy={busy === r.id} onClick={() => decide(r, true)}>Valider</Button>
+              <Button small variant="danger-ghost" onClick={() => decide(r, false)}>Refuser</Button>
+            </div>
+          ))}
+        </div>
+      )}
+      <ErrorText>{err}</ErrorText>
+    </div>
+  );
+}
+
+export function Team() {
   const { staff, actions } = useShop();
   const toast = useToast();
   const [name, setName] = useState('');
@@ -56,7 +115,18 @@ function Team() {
     }
     setBusy(false);
   }
+  async function newPassword(m) {
+    const pw = window.prompt('Nouveau mot de passe pour ' + m.name + ' (6 caractères minimum) :');
+    if (!pw) return;
+    try {
+      await actions.setEmployeePassword(m.id, pw);
+      window.alert('Mot de passe changé. Donnez-le à ' + m.name + '.');
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+  }
   async function reset(m) {
+    if (m.user_id) return newPassword(m);
     try {
       const code = await actions.resetStaffPin(m.id);
       window.alert('Nouveau code pour ' + m.name + ' : ' + code + '\n\nNotez-le et donnez-le à ' + m.name + '.');
@@ -75,6 +145,8 @@ function Team() {
 
   return (
     <Card collapsible defaultOpen={false} title="Équipe" icon="users" tone="violet">
+      <StaffAccess />
+      <h4 className="sub">Vendeur sur ce téléphone (avec un code)</h4>
       <form className="stack" onSubmit={add}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Prénom et nom" autoComplete="off" />
         <input type="password" inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder="Code à 4 chiffres" autoComplete="off" />
@@ -83,16 +155,16 @@ function Team() {
       </form>
       <div className="list">
         {!staff.length ? (
-          <Empty>Ajoutez les membres de l'équipe, chacun avec son code. Ils apparaîtront dans la liste « Vendeuse » de l'écran de vente.</Empty>
+          <Empty>Ajoutez les membres de l'équipe, chacun avec son code. Ils apparaîtront dans la liste « Vendeur » de l'écran de vente.</Empty>
         ) : (
           staff.map((m) => (
             <div className="row wrap" key={m.id}>
               <div className="grow">
                 <div className="b">{m.name}</div>
-                <div className="muted small">Accès protégé par code</div>
+                <div className="muted small">{m.user_id ? 'Compte employé · identifiant ' + m.login : m.active ? 'Accès protégé par code' : 'Accès retiré'}</div>
               </div>
-              {m.failed_attempts >= 5 ? <Pill tone="warn">Bloquée</Pill> : <Pill tone="violet">Code défini</Pill>}
-              <button className="icon-btn" onClick={() => reset(m)} aria-label={'Nouveau code pour ' + m.name} title="Nouveau code"><Icon name="key" size={18} /></button>
+              {m.user_id ? <Pill tone="ok">Compte</Pill> : m.failed_attempts >= 5 ? <Pill tone="warn">Bloqué</Pill> : <Pill tone="violet">Code défini</Pill>}
+              <button className="icon-btn" onClick={() => reset(m)} aria-label={(m.user_id ? 'Nouveau mot de passe pour ' : 'Nouveau code pour ') + m.name} title={m.user_id ? 'Nouveau mot de passe' : 'Nouveau code'}><Icon name="key" size={18} /></button>
               <button className="icon-btn danger" onClick={() => remove(m)} aria-label={'Retirer ' + m.name} title="Retirer"><Icon name="trash" size={18} /></button>
             </div>
           ))
@@ -103,7 +175,8 @@ function Team() {
 }
 
 export function Summary({ openReceipt }) {
-  const { sales, customers, pending, actions } = useShop();
+  const { sales, customers, pending, actions, me } = useShop();
+  const isStaff = me && me.role === 'staff';
   const [openDays, setOpenDays] = useState({});
   const [period, setPeriod] = useState('today');
   const [from, setFrom] = useState(todayIso());
@@ -189,7 +262,7 @@ export function Summary({ openReceipt }) {
         )}
       </div>
 
-      <Card title="Synthèse de l'équipe" icon="trend" tone="blue">
+      <Card title={isStaff ? 'Ma synthèse · ' + me.staffName : "Synthèse de l'équipe"} icon="trend" tone="blue">
         <div className="kpis two">
           <div className="kpi big"><div className="v"><CountUp value={total} format={fmt} /></div><div className="l">Total des ventes</div></div>
           {kpi(count, 'Nombre de ventes')}
@@ -295,23 +368,16 @@ export function Summary({ openReceipt }) {
       )}
 
 
-      <Team />
+      {!isStaff && <Team />}
 
-      <Card collapsible title="Par vendeur" icon="user" tone="violet">
+      {!isStaff && <Card collapsible title="Par vendeur" icon="user" tone="violet">
         {!bySeller.length ? <Empty>Aucune vente à répartir pour l'instant.</Empty> : bySeller.map(([k, v]) => (
           <div className="row" key={k}>
             <span className="grow">{k} <span className="muted">· {plural(v.n, 'vente', 'ventes')}</span></span>
             <span className="b">{fmt(v.t)}</span>
           </div>
         ))}
-      </Card>
-
-
-
-
-
-
-
+      </Card>}
     </div>
   );
 }

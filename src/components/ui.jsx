@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { normPhone } from '../lib/format.js';
 
 // ---------- Icônes (traits simples, 24 px) ----------
 const PATHS = {
@@ -45,6 +46,8 @@ const PATHS = {
   tag: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01',
   cart: 'M9 21a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM20 21a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6',
   user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
   trend: 'M23 6l-9.5 9.5-5-5L1 18M17 6h6v6',
   star: 'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z',
   pin: 'M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
@@ -212,8 +215,7 @@ export function WhatsAppComposer({ phone, initial, label = 'Envoyer sur WhatsApp
   useEffect(() => {
     setText(initial);
   }, [initial]);
-  const d = String(phone || '').replace(/\D/g, '');
-  const num = d.length === 9 ? '221' + d : d;
+  const num = normPhone(phone);
   return (
     <div className="wa-compose">
       <span className="field-label">Message WhatsApp (modifiable)</span>
@@ -226,6 +228,40 @@ export function WhatsAppComposer({ phone, initial, label = 'Envoyer sur WhatsApp
         </a>
       </div>
     </div>
+  );
+}
+
+/** Relance : un seul bouton. Le message s'ouvre en appuyant dessus, ou tout seul le jour de la relance. */
+export function RelanceButton({ phone, initial, followUp }) {
+  const today = new Date();
+  const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+  const due = !!followUp && followUp <= iso;
+  const [open, setOpen] = useState(due);
+  return (
+    <div className={'relance' + (due ? ' due' : '')}>
+      {!open ? (
+        <button type="button" className="btn whatsapp block" onClick={() => setOpen(true)}>
+          <Icon name="chat" size={18} /> Relancer sur WhatsApp
+        </button>
+      ) : (
+        <>
+          <div className="relance-head">
+            <b><Icon name="chat" size={16} /> {due ? "C'est le jour de la relance" : 'Relancer sur WhatsApp'}</b>
+            <button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label="Fermer"><Icon name="x" size={18} /></button>
+          </div>
+          <WhatsAppComposer phone={phone} label="Envoyer la relance" initial={initial} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Bouton Enregistrer qui devient « Enregistré ✓ » jusqu'à la prochaine modification. */
+export function SaveButton({ saved, busy, onClick, children = 'Enregistrer', savedLabel = 'Enregistré' }) {
+  return saved ? (
+    <button type="button" className="btn block saved-btn" disabled><Icon name="check" size={18} /> {savedLabel}</button>
+  ) : (
+    <Button variant="primary" block icon="save" busy={busy} onClick={onClick}>{children}</Button>
   );
 }
 

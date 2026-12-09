@@ -65,7 +65,7 @@ export async function buildReceiptPdf(sale, shop) {
   y -= 12;
   text('Client : ' + sale.customer_name + (sale.customer_phone ? ' - ' + prettyPhone(sale.customer_phone) : ''), M, 8, font, muted);
   y -= 12;
-  if (sale.staff_name) { text('Vendeuse : ' + sale.staff_name, M, 8, font, muted); y -= 12; }
+  if (sale.staff_name) { text('Vendeur : ' + sale.staff_name, M, 8, font, muted); y -= 12; }
   y -= 4;
   rule();
 
