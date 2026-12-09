@@ -51,7 +51,7 @@ function NotificationSettings() {
         <>
           <p className="muted small">Choisissez les notifications à recevoir sur ce téléphone :</p>
           <div className="notif-list">
-            {NOTIF_CATS.filter((c) => (!c.admin || isAdmin)).map((c) => (
+            {NOTIF_CATS.filter((c) => (!c.admin || isAdmin) && !(c.owner && isStaff)).map((c) => (
               <label className="notif-row" key={c.id}>
                 <span className="notif-ico"><Icon name={c.icon} size={18} /></span>
                 <span className="notif-txt"><b>{c.label}</b><small>{c.desc}</small></span>
@@ -367,7 +367,7 @@ function Paywall({ onSettings }) {
   );
 }
 
-function Settings({ onClose, unread }) {
+function Settings({ onClose, unread, startPage, reqCount }) {
   const { shop, sales, products, customers, actions, me } = useShop();
   const isStaff = me && me.role === 'staff';
   const toast = useToast();
@@ -407,7 +407,7 @@ function Settings({ onClose, unread }) {
     }
     setBusy(false);
   }
-  const [page, setPageRaw] = useState(null);
+  const [page, setPageRaw] = useState(startPage || null);
   const swipe = useRef(null);
   // Le bouton / geste « retour » du téléphone ramène au menu des Réglages au lieu de tout fermer
   function setPage(p) {
@@ -598,7 +598,7 @@ function Settings({ onClose, unread }) {
       )}
       <div className="set-group">
         {!isStaff && <Row id="shop" />}
-        {!isStaff && <Row id="team">Équipe et collaborateurs</Row>}
+        {!isStaff && <Row id="team" value={reqCount ? <span className="set-badge">{reqCount}</span> : null}>Équipe et collaborateurs</Row>}
         {!isStaff && <Row id="messages" />}
         <Row id="notif" value={notifOn ? 'Oui' : 'Non'} />
         {!isStaff && <Row id="alerts" value={f.inactivity_days + ' j'} />}
@@ -625,7 +625,7 @@ function Settings({ onClose, unread }) {
 }
 
 export function Shell() {
-  const { shop, sync, loaded, pending, isAdmin, me } = useShop();
+  const { shop, sync, loaded, pending, isAdmin, me, actions } = useShop();
   const plan = planInfo(shop);
   // le vendeur a sa propre synthèse ; le chef voit celle de toute l'équipe ; « Pro Max » aux créateurs de Yaltris
   const baseTabs = me && me.role === 'staff' ? TABS.map((t) => (t.id === 'sales' ? { ...t, label: 'Ma synthèse' } : t)) : TABS;
@@ -737,12 +737,35 @@ export function Shell() {
   }
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return undefined;
-    const onMsg = (e) => { if (e.data && e.data.type === 'yak-open-tab') setTab(e.data.tab); };
+    const onMsg = (e) => {
+      if (!e.data || e.data.type !== 'yak-open-tab') return;
+      if (e.data.tab === 'equipe') { setSettingsPage('team'); setSettings(true); } else setTab(e.data.tab);
+    };
     navigator.serviceWorker.addEventListener('message', onMsg);
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
   }, []);
   const [clock, setClock] = useState(fmtTime(Date.now()));
   const [settings, setSettings] = useState(false);
+  const [settingsPage, setSettingsPage] = useState(null);
+  const [reqs, setReqs] = useState([]);
+  const isOwner = !!(loaded && me && me.role !== 'staff' && me.role !== 'disabled');
+  // Demandes d'accès des vendeurs : le chef d'entreprise est prévenu (notification + pastille)
+  useEffect(() => {
+    if (!isOwner) { setReqs([]); return undefined; }
+    let alive = true;
+    const check = () => actions.staffRequests().then((list) => {
+      if (!alive) return;
+      const l = list || [];
+      setReqs(l);
+      l.forEach((r) => notify('equipe', 'req-' + r.id, "Nouvelle demande d'accès", (r.name || 'Un vendeur') + ' veut rejoindre votre équipe. Touchez pour valider.'));
+    }).catch(() => {});
+    check();
+    const t = setInterval(check, 30000);
+    const vis = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', vis); };
+  }, [isOwner, actions, settings]);
+  const openTeam = () => { setSettingsPage('team'); setSettings(true); };
   const [receipt, setReceipt] = useState(null);
   const [prefill, setPrefill] = useState(null);
   const [unlocked, setUnlocked] = useState(null); // vendeur déverrouillé sur ce téléphone
@@ -784,12 +807,17 @@ export function Shell() {
             {chatUnread > 0 && <span className="gear-dot" />}
           </button>
           <button className="icon-btn light gear" onClick={() => setSettings(true)} aria-label="Réglages">
-            {unread > 0 && <span className="gear-dot" aria-label={unread + " message(s) de Madeyla"} />}
+            {(unread > 0 || reqs.length > 0) && <span className="gear-dot" aria-label={reqs.length ? reqs.length + " demande(s) d'accès" : unread + ' message(s) de Madeyla'} />}
             <Icon name="settings" />
           </button>
         </div>
       </header>
 
+      {isOwner && reqs.length > 0 && (
+        <button className="trial-banner req-banner" onClick={openTeam}>
+          <Icon name="users" size={16} /> {reqs.length === 1 ? (reqs[0].name || 'Un vendeur') + " demande l'accès à votre équipe" : reqs.length + " demandes d'accès à valider"} · Voir
+        </button>
+      )}
       {loaded && !isAdmin && !(me && me.role === 'staff') && plan.active && plan.plan === 'trial' && plan.daysLeft <= 3 && (
         <button className="trial-banner" onClick={() => setSettings(true)}>
           <Icon name="clock" size={16} /> Essai gratuit : {plural(plan.daysLeft, 'jour restant', 'jours restants')} · Choisir un abonnement
@@ -829,7 +857,7 @@ export function Shell() {
         ))}
       </nav>}
 
-      {settings && <Settings onClose={() => setSettings(false)} unread={unread} />}
+      {settings && <Settings onClose={() => { setSettings(false); setSettingsPage(null); }} unread={unread} startPage={settingsPage} reqCount={reqs.length} />}
       {chatOpen && (
         <Sheet title="Chat avec Yaltris" onClose={() => setChatOpen(false)}>
           <FeedbackChat kind="chat" />

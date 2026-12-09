@@ -627,4 +627,7 @@ export const DICT = {
   "Préparation du reçu PDF…": ["Defar nañu reçu PDF bi…", "Preparing the PDF receipt…", "Preparando el recibo PDF…", "Preparazione della ricevuta PDF…", "جارٍ تجهيز الإيصال PDF…", "Preparando o recibo PDF…"],
   "Le PDF n'a pas pu être mis en ligne : le reçu sera envoyé en texte.": ["PDF bi mënul a dem : reçu bi dina dem ci mbind.", "The PDF could not be uploaded: the receipt will be sent as text.", "No se pudo subir el PDF: el recibo se enviará como texto.", "Impossibile caricare il PDF: la ricevuta sarà inviata come testo.", "تعذّر رفع ملف PDF: سيُرسل الإيصال كنص.", "Não foi possível enviar o PDF: o recibo será enviado em texto."],
   "L'abonnement de la boutique est terminé": ["Abonnement bitig bi jeex na", "The shop's subscription has ended", "La suscripción de la tienda ha terminado", "L'abbonamento del negozio è scaduto", "انتهى اشتراك المتجر", "A assinatura da loja terminou"],
+  "Demandes d'accès": ["Laaj yu dugg", "Access requests", "Solicitudes de acceso", "Richieste di accesso", "طلبات الوصول", "Pedidos de acesso"],
+  "Un vendeur demande à rejoindre votre équipe": ["Ab jaaykat dafa bëgg dugg ci sa ekip", "A seller is asking to join your team", "Un vendedor pide unirse a su equipo", "Un venditore chiede di unirsi al tuo team", "بائع يطلب الانضمام إلى فريقك", "Um vendedor pede para entrar na sua equipe"],
+  "Nouvelle demande d'accès": ["Laaj bu bees", "New access request", "Nueva solicitud de acceso", "Nuova richiesta di accesso", "طلب وصول جديد", "Novo pedido de acesso"],
 };

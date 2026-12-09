@@ -7,6 +7,7 @@ export const NOTIF_CATS = [
   { id: 'products', label: 'Produits', icon: 'box', desc: 'Produits en rupture et stocks faibles' },
   { id: 'clients', label: 'Clients', icon: 'users', desc: 'Clients et prospects à relancer, dettes en retard' },
   { id: 'sales', label: 'Synthèse', icon: 'chart', desc: 'Bilan du jour le soir, bilan de la semaine le lundi' },
+  { id: 'equipe', label: "Demandes d'accès", icon: 'users', desc: 'Un vendeur demande à rejoindre votre équipe', owner: true },
   { id: 'messages', label: 'Chat Yaltris', icon: 'chat', desc: "Réponses de l'équipe Yaltris dans le chat" },
   { id: 'promax', label: 'Pro Max', icon: 'shield', desc: 'Créateurs : nouveaux messages du chat, avis, nouvelles adhésions', admin: true },
 ];

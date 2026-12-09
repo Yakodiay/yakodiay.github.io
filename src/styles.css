@@ -1118,3 +1118,5 @@ input.switch:checked::after { transform: translateX(20px); }
 .promax-seg .seg button, .promax-seg [role=tablist] button { font-size: 12px; padding-left: 4px; padding-right: 4px; }
 
 .by-small { font-size: .62em; font-weight: 500; font-style: normal; letter-spacing: .3px; opacity: .75; margin-left: 3px; }
+
+.req-banner { background: linear-gradient(135deg, #fce7f3, #ede9fe); color: #6d28d9; }
