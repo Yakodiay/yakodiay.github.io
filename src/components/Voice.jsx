@@ -142,6 +142,40 @@ export function DictateButton({ onText, label = 'Dicter' }) {
   );
 }
 
+const cleanMime = (t) => (String(t || '').split(';')[0].trim() || 'audio/mp4');
+
+/** Lecture d'une note : passe par un fichier temporaire (plus fiable sur iPhone qu'un lien « data: »). */
+function VoicePlayer({ value }) {
+  const [src, setSrc] = useState('');
+  const [bad, setBad] = useState('');
+  useEffect(() => {
+    setBad(''); setSrc('');
+    const m = /^data:([^,]*?)(;base64)?,(.*)$/s.exec(value || '');
+    if (!m) { setSrc(value || ''); return undefined; }
+    const mime = cleanMime(m[1]);
+    const probe = document.createElement('audio');
+    if (probe.canPlayType && !probe.canPlayType(mime)) {
+      setBad(mime.includes('webm')
+        ? "Cette note a été enregistrée sur un téléphone Android ou un ordinateur : l'iPhone ne sait pas la lire. Réenregistrez-la depuis ce téléphone."
+        : 'Ce téléphone ne sait pas lire cette note. Réenregistrez-la.');
+      return undefined;
+    }
+    try {
+      const bin = m[2] ? atob(m[3]) : decodeURIComponent(m[3]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      setSrc(url);
+      return () => URL.revokeObjectURL(url);
+    } catch (e) {
+      setSrc(value);
+      return undefined;
+    }
+  }, [value]);
+  if (bad) return <p className="muted small">{bad}</p>;
+  return src ? <audio controls src={src} preload="metadata" onError={() => setBad('La note ne peut pas être lue sur ce téléphone. Réenregistrez-la.')} /> : null;
+}
+
 /** Note vocale (60 s max) : idéale pour les personnes pressées ou qui préfèrent parler qu'écrire. */
 export function VoiceNote({ value, onSave, busy }) {
   const [rec, setRec] = useState(null);
@@ -150,7 +184,14 @@ export function VoiceNote({ value, onSave, busy }) {
   const chunks = useRef([]);
   const timer = useRef(null);
 
-  useEffect(() => () => { clearInterval(timer.current); if (rec && rec.state !== 'inactive') rec.stop(); }, [rec]);
+  const recRef = useRef(null);
+  recRef.current = rec;
+  // arrêt propre seulement quand l'écran se ferme (pas à chaque changement d'état)
+  useEffect(() => () => {
+    clearInterval(timer.current);
+    const r = recRef.current;
+    if (r && r.state !== 'inactive') { try { r.stop(); } catch (e) { /* déjà arrêté */ } }
+  }, []);
 
   if (typeof window === 'undefined' || !window.MediaRecorder || !navigator.mediaDevices) {
     return <p className="muted small">Les notes vocales ne sont pas disponibles sur cet appareil.</p>;
@@ -174,26 +215,27 @@ export function VoiceNote({ value, onSave, busy }) {
       r.onstop = () => {
         clearInterval(timer.current);
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunks.current, { type: (r.mimeType || type || 'audio/mp4').split(';')[0] });
+        const blob = new Blob(chunks.current, { type: cleanMime(r.mimeType || type || (chunks.current[0] && chunks.current[0].type) || 'audio/mp4') });
         setRec(null);
         if (!blob.size) { setErr("L'enregistrement est vide. Gardez le doigt loin du micro et réessayez."); return; }
         if (blob.size > 1000000) { setErr('Note trop longue. Faites une note plus courte (moins d\'une minute).'); return; }
         const reader = new FileReader();
         reader.onload = async () => {
           try {
-            await onSave(reader.result);
+            await onSave(String(reader.result).replace(/^data:[^,]*?;base64,/, 'data:' + blob.type + ';base64,'));
           } catch (e) {
             setErr("La note n'a pas pu être enregistrée. Vérifiez la connexion et réessayez.");
           }
         };
         reader.readAsDataURL(blob);
       };
-      r.start(1000);
+      // pas de découpage en morceaux : sur iPhone, il peut donner un enregistrement vide ou illisible
+      r.start();
       setRec(r);
       setSecs(0);
       timer.current = setInterval(() => {
         setSecs((s) => {
-          if (s + 1 >= 60) r.stop();
+          if (s + 1 >= 60 && r.state !== 'inactive') r.stop();
           return s + 1;
         });
       }, 1000);
@@ -209,7 +251,7 @@ export function VoiceNote({ value, onSave, busy }) {
 
   return (
     <div className="voice">
-      {value && !rec && <audio controls src={value} preload="none" />}
+      {value && !rec && <VoicePlayer value={value} />}
       <div className="voice-row">
         {rec ? (
           <button type="button" className="btn small danger-ghost rec" onClick={() => rec.stop()}>
