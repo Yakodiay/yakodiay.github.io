@@ -1136,3 +1136,7 @@ input.switch:checked::after { transform: translateX(20px); }
 .form-notice a { color: var(--violet); text-decoration: underline; }
 .v-legal { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 12px; margin: 4px 0 24px; }
 .v-legal a { color: rgba(255,255,255,.85); }
+
+/* Suggestions du nom de l'entreprise (connexion collaborateur) */
+.shop-sugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.shop-sugg button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid #ddd6fe; background: #f5f3ff; color: #5b21b6; font-weight: 600; font-size: 14px; cursor: pointer; }
