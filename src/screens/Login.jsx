@@ -30,11 +30,13 @@ function StaffLogin() {
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);
+  const [accept, setAccept] = useState(false);
   async function submit(e) {
     e.preventDefault();
     setErr('');
     setOk('');
     if (!sb) return;
+    if (req && !accept) return setErr("Acceptez les conditions d'utilisation pour envoyer votre demande.");
     const c = code.trim().replace(/\s+/g, ' ');
     const l = login.trim().toLowerCase();
     if (!c) return setErr("Saisissez le nom de l'entreprise.");
@@ -84,6 +86,13 @@ function StaffLogin() {
         <Field label="Confirmez le mot de passe">
           <PasswordInput value={pwd2} onChange={(e) => setPwd2(e.target.value)} placeholder="Le même mot de passe" autoComplete="new-password" />
         </Field>
+      )}
+      {req && (
+        <label className="check">
+          <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
+          <span>J'accepte les <a href="./conditions.html" target="_blank" rel="noopener">conditions d'utilisation</a> et la{' '}
+            <a href="./confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a>. Mon nom et mon identifiant seront visibles par mon chef d'entreprise.</span>
+        </label>
       )}
       <ErrorText>{err}</ErrorText>
       {ok && <div className="okmsg">{ok}</div>}
@@ -292,6 +301,10 @@ export function Login() {
       <div className="legal-links">
         <a href="./confidentialite.html">Confidentialité</a>
         <a href="./conditions.html">Conditions</a>
+        <a href="./cookies.html">Cookies</a>
+        <a href="./remboursement.html">Remboursement</a>
+        <a href="./accessibilite.html">Accessibilité</a>
+        <a href="./mentions-legales.html">Mentions légales</a>
         <a href="./supprimer-compte.html">Supprimer un compte</a>
       </div>
       <p className="provided-by" data-notr>Service fourni par <b>Madeyla</b></p>

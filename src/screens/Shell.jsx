@@ -553,6 +553,18 @@ function Settings({ onClose, unread, startPage, reqCount }) {
               <a className="set-row" href="./conditions.html" target="_blank" rel="noopener">
                 <span className="set-ico gray"><Icon name="check" size={18} /></span><span className="set-label">Conditions d'utilisation</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
               </a>
+              <a className="set-row" href="./remboursement.html" target="_blank" rel="noopener">
+                <span className="set-ico gray"><Icon name="check" size={18} /></span><span className="set-label">Abonnement et remboursement</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
+              </a>
+              <a className="set-row" href="./cookies.html" target="_blank" rel="noopener">
+                <span className="set-ico gray"><Icon name="shield" size={18} /></span><span className="set-label">Cookies et stockage</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
+              </a>
+              <a className="set-row" href="./accessibilite.html" target="_blank" rel="noopener">
+                <span className="set-ico gray"><Icon name="check" size={18} /></span><span className="set-label">Accessibilité</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
+              </a>
+              <a className="set-row" href="./mentions-legales.html" target="_blank" rel="noopener">
+                <span className="set-ico gray"><Icon name="check" size={18} /></span><span className="set-label">Mentions légales</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
+              </a>
               <a className="set-row" href="./supprimer-compte.html" target="_blank" rel="noopener">
                 <span className="set-ico red"><Icon name="trash" size={18} /></span><span className="set-label">Supprimer mon compte</span><span className="set-chev"><Icon name="chevron" size={18} /></span>
               </a>

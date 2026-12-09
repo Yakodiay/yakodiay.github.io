@@ -33,7 +33,7 @@ export function Vitrine({ slug }) {
     const b = [];
     if (shop && shop.message) b.push({ id: 'chat', title: shop.name, text: shop.message });
     b.push({ id: 'pay', title: 'Commandez en un clic', text: 'Choisissez vos articles, la boutique vous répond sur WhatsApp.' });
-    b.push({ id: 'truck', title: 'Livraison possible', text: 'Indiquez votre quartier, la boutique organise la livraison.' });
+    b.push({ id: 'truck', title: 'Livraison', text: 'Indiquez votre quartier : la boutique vous dit si elle peut livrer, et à quel prix.' });
     return b;
   }, [shop]);
   useEffect(() => {
@@ -153,6 +153,11 @@ export function Vitrine({ slug }) {
           </div>
         )}
         {!shop.pro && <p className="v-foot">Boutique propulsée par <b data-notr>Yaltris<span className="by-small">by Madeyla</span></b></p>}
+        <nav className="v-legal" aria-label="Informations légales">
+          <a href="./confidentialite.html#vitrine">Confidentialité</a>
+          <a href="./conditions.html#vitrine">Conditions</a>
+          <a href="./mentions-legales.html">Mentions légales</a>
+        </nav>
       </div>
 
       {!open && count > 0 && createPortal(
@@ -189,7 +194,8 @@ export function Vitrine({ slug }) {
             ) : (
               <p className="muted small">Cette boutique n'a pas encore indiqué son numéro WhatsApp.</p>
             )}
-            <p className="muted small center">Le paiement et la livraison se règlent directement avec la boutique.</p>
+            <p className="form-notice">En touchant « Commander sur WhatsApp », votre prénom, votre quartier et votre commande sont envoyés à cette boutique par WhatsApp. C'est la boutique qui les utilise pour traiter votre commande ; Yaltris ne les enregistre pas. <a href="./confidentialite.html#vitrine" target="_blank" rel="noopener">En savoir plus</a></p>
+            <p className="muted small center">Le paiement, la livraison, les échanges et les remboursements se règlent directement avec la boutique.</p>
           </div>
         </Sheet>,
         document.body,

@@ -4,7 +4,7 @@
   --surface-2: #f2f6fd;
   --border: #d6e1f2;
   --text: #0f1c2e;
-  --muted: #5d6b80;
+  --muted: #52607a;
   --brand: #1f63d6;
   --brand-dark: #174ea8;
   --brand-soft: #e8f0fd;
@@ -18,7 +18,7 @@
   --warn-soft: #fcefd2;
   --danger: #b3261e;
   --danger-soft: #fbe5e3;
-  --wa: #128c4b;
+  --wa: #0f7a41;
   --radius: 16px;
   --shadow: 0 1px 2px rgba(15, 35, 70, 0.04), 0 2px 10px rgba(15, 35, 70, 0.05);
   --safe-top: env(safe-area-inset-top, 0px);
@@ -54,7 +54,7 @@ input, select, textarea {
 }
 textarea { resize: vertical; min-height: 80px; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 3px var(--violet-soft); }
-:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+:focus-visible { outline: 3px solid #2a8fe0; outline-offset: 2px; }
 .field { display: block; margin-bottom: 12px; }
 .field-label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
 .field-hint { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
@@ -1130,3 +1130,9 @@ input.switch:checked::after { transform: translateX(20px); }
 .holders { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
 .holder { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #ede9fe; color: #5b21b6; }
 .holder.out { background: #fee2e2; color: #b91c1c; }
+
+/* Mentions sous les formulaires (vitrine, demande d'accès) */
+.form-notice { font-size: 12px; line-height: 1.45; color: var(--muted); margin: 6px 0 10px; }
+.form-notice a { color: var(--violet); text-decoration: underline; }
+.v-legal { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 12px; margin: 4px 0 24px; }
+.v-legal a { color: rgba(255,255,255,.85); }
