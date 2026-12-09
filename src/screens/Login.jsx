@@ -10,6 +10,7 @@ function authError(e) {
   if (m.includes('invalid login')) return 'Identifiant ou mot de passe incorrect.';
   if (m.includes('not confirmed')) return "Confirmez d'abord votre adresse email (lien reçu par email).";
   if (m.includes('already registered')) return 'Un compte existe déjà avec cet email. Connectez-vous.';
+  if (m.includes('email rate limit')) return "Beaucoup d'inscriptions en ce moment : l'email de confirmation n'a pas pu partir. Réessayez dans une heure, ou écrivez-nous sur WhatsApp au 78 229 48 01 pour activer votre compte.";
   if (m.includes('rate limit')) return 'Trop de tentatives. Réessayez dans quelques minutes.';
   if (m.includes('fetch') || m.includes('network')) return 'Pas de connexion internet. Réessayez.';
   return 'Erreur : ' + ((e && e.message) || 'inconnue');
