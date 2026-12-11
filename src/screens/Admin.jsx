@@ -24,20 +24,47 @@ function activity(s) {
   return { tone: 'danger', label: 'Inactive' };
 }
 
+const PLAN_NAMES = { pro: 'Pro', premium: 'Premium' };
 function PlanAdmin({ shop }) {
+  const toast = useToast();
   const [plan, setPlan] = useState({ plan: shop.plan || 'trial', plan_until: shop.plan_until || null });
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const info = planInfo(plan);
+  const name = shop.shop_name || 'cette boutique';
+  // comme la base : un abonnement en cours est prolongé, sinon il démarre aujourd'hui
+  function endDate(kind, months) {
+    const today = new Date(); today.setHours(12, 0, 0, 0);
+    const until = plan.plan_until ? new Date(plan.plan_until + 'T12:00:00') : null;
+    const extend = plan.plan !== 'trial' && until && until >= today;
+    const d = extend ? until : today;
+    d.setMonth(d.getMonth() + months);
+    return { d, extend };
+  }
   async function set(kind, months) {
-    if (months === 0 && !window.confirm("Arrêter l'abonnement de " + (shop.shop_name || 'cette boutique') + ' ? Elle ne pourra plus vendre.')) return;
-    setBusy(true);
+    if (months === 0) {
+      if (!window.confirm("Arrêter l'abonnement de " + name + ' ? Elle ne pourra plus vendre.')) return;
+    } else {
+      const { d, extend } = endDate(kind, months);
+      const msg = (extend ? 'Prolonger ' : 'Passer ') + name + ' en ' + PLAN_NAMES[kind] + " jusqu'au " + d.toLocaleDateString('fr-FR') + ' ?'
+        + (extend ? '\n\n(' + months + " mois s'ajoutent à l'abonnement en cours, qui finissait le " + fmtIso(plan.plan_until) + ')' : "\n\n(à partir d'aujourd'hui)");
+      if (!window.confirm(msg)) return;
+    }
+    setBusy(kind + months);
     setErr('');
     const { data, error } = await sb.rpc('admin_set_plan', { p_shop: shop.shop_id, p_plan: kind, p_months: months });
     if (error) setErr(errMsg(error));
-    else setPlan(data);
-    setBusy(false);
+    else {
+      setPlan(data);
+      toast(months === 0 ? 'Abonnement arrêté' : 'Abonnement ' + PLAN_NAMES[kind] + " activé jusqu'au " + fmtIso(data.plan_until));
+    }
+    setBusy('');
   }
+  const btn = (kind, months, icon) => (
+    <Button small variant={info.active && plan.plan === kind ? 'primary' : undefined} icon={icon} busy={busy === kind + months} disabled={!!busy} onClick={() => set(kind, months)}>
+      {PLAN_NAMES[kind]} {months} mois
+    </Button>
+  );
   return (
     <div className={'plan-card' + (info.active ? '' : ' expired')} style={{ margin: '10px 0' }}>
       <div className="plan-head">
@@ -45,12 +72,13 @@ function PlanAdmin({ shop }) {
         <span>{info.active ? info.label + (info.until ? " jusqu'au " + fmtIso(info.until) : '') : info.label + ' terminé'}</span>
       </div>
       <div className="plan-admin">
-        <Button small variant="primary" icon="star" busy={busy} onClick={() => set('pro', 1)}>Pro 1 mois</Button>
-        <Button small icon="star" busy={busy} onClick={() => set('pro', 12)}>Pro 12 mois</Button>
-        <Button small variant="primary" icon="store" busy={busy} onClick={() => set('premium', 1)}>Premium 1 mois</Button>
-        <Button small icon="store" busy={busy} onClick={() => set('premium', 12)}>Premium 12 mois</Button>
-        {info.active && <Button small variant="danger-ghost" busy={busy} onClick={() => set(plan.plan, 0)}>Arrêter</Button>}
+        {btn('pro', 1, 'star')}
+        {btn('pro', 12, 'star')}
+        {btn('premium', 1, 'store')}
+        {btn('premium', 12, 'store')}
+        {info.active && <Button small variant="danger-ghost" busy={busy === plan.plan + 0} disabled={!!busy} onClick={() => set(plan.plan, 0)}>Arrêter</Button>}
       </div>
+      <p className="muted small">Chaque appui ajoute des mois à l'abonnement en cours. Une confirmation s'affiche avant.</p>
       <ErrorText>{err}</ErrorText>
     </div>
   );
