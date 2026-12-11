@@ -57,7 +57,7 @@ export function ReceiptSheet({ sale: initial, onClose }) {
     return () => { alive = false; };
   }, [version, canSend]); // eslint-disable-line react-hooks/exhaustive-deps
   function sendToClient() {
-    const seller = '\nVendeur : ' + (sale.staff_name || "Chef d'entreprise");
+    const seller = '\nVendeur : ' + (sale.staff_name || (shop && shop.owner_name) || "Chef d'entreprise");
     const text = pdfUrl
       ? message + seller + '\n\n🧾 Votre reçu ' + receiptNo(sale) + ' (PDF) : ' + pdfUrl
       : receiptText() + seller;
@@ -90,7 +90,7 @@ export function ReceiptSheet({ sale: initial, onClose }) {
         </div>
         <div className="receipt-meta">
           <span>Client : <b>{sale.customer_name}</b>{sale.customer_phone ? ' · ' + prettyPhone(sale.customer_phone) : ''}</span>
-          <span>Vendeur : {sale.staff_name || "Chef d'entreprise"}</span>
+          <span>Vendeur : {sale.staff_name || (shop && shop.owner_name) || "Chef d'entreprise"}</span>
           <span>Paiement : {paymentLabel(sale.payment_method)}</span>
         </div>
         <div className="receipt-lines">

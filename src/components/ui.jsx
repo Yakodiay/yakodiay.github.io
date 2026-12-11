@@ -1,3 +1,4 @@
+import { useBackLayer } from '../lib/backstack.js';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { normPhone } from '../lib/format.js';
 
@@ -136,7 +137,9 @@ export function Segmented({ value, options, onChange }) {
 }
 
 /** Fenêtre qui monte du bas de l'écran (mobile) ou s'ouvre au centre (ordinateur). */
-export function Sheet({ title, onClose, children, footer }) {
+export function Sheet({ title, onClose, children, footer, noBack }) {
+  // le bouton Retour du téléphone ferme la fenêtre
+  useBackLayer(!!onClose && !noBack, onClose);
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose && onClose();
     document.addEventListener('keydown', onKey);
