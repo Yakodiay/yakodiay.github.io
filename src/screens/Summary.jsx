@@ -204,18 +204,19 @@ export function Team({ open = true }) {
 
 const OWNER_KEY = 'chef';
 const sellerKey = (s) => s.staff_id || OWNER_KEY;
-const sellerLabel = (s) => (s.staff_id ? s.staff_name || 'Vendeur' : "Chef d'entreprise");
+const sellerLabel = (s, owner) => (s.staff_id ? s.staff_name || 'Vendeur' : owner || "Chef d'entreprise");
 
 export function Summary({ openReceipt }) {
-  const { sales: allSales, customers, pending, actions, me, staff } = useShop();
+  const { sales: allSales, customers, pending, actions, me, staff, shop } = useShop();
+  const ownerName = (shop && shop.owner_name) || "Chef d'entreprise";
   const isStaff = me && me.role === 'staff';
   const [seller, setSeller] = useState('all');
   // le vendeur ne reçoit que ses propres ventes ; le chef peut filtrer par vendeur
   const sales = useMemo(() => (isStaff || seller === 'all' ? allSales : allSales.filter((s) => sellerKey(s) === seller)), [allSales, seller, isStaff]);
   const sellers = useMemo(() => {
-    const m = new Map([[OWNER_KEY, "Chef d'entreprise"]]);
+    const m = new Map([[OWNER_KEY, ownerName]]);
     (staff || []).forEach((x) => m.set(x.id, x.name));
-    allSales.forEach((s) => { if (!m.has(sellerKey(s))) m.set(sellerKey(s), sellerLabel(s)); });
+    allSales.forEach((s) => { if (!m.has(sellerKey(s))) m.set(sellerKey(s), sellerLabel(s, ownerName)); });
     return [...m.entries()];
   }, [staff, allSales]);
   const sellerName = seller === 'all' ? '' : (sellers.find(([k]) => k === seller) || [, ''])[1];
@@ -258,7 +259,7 @@ export function Summary({ openReceipt }) {
     const m = {};
     paid.forEach((s) => {
       const k = sellerKey(s);
-      m[k] = m[k] || { n: 0, t: 0, label: sellerLabel(s) };
+      m[k] = m[k] || { n: 0, t: 0, label: sellerLabel(s, ownerName) };
       m[k].n += 1; m[k].t += s.total;
     });
     return Object.entries(m).sort((a, b) => b[1].t - a[1].t);

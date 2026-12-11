@@ -17,6 +17,7 @@ import { Admin, AdminWatcher } from './Admin.jsx';
 import { Team } from './Summary.jsx';
 import { FeedbackChat } from '../components/FeedbackChat.jsx';
 import { renameProfileByEmail } from '../lib/profiles.js';
+import { pushLayer, startBackStack, useBackLayer } from '../lib/backstack.js';
 import {
   NOTIF_CATS, askPermission, dailyReminders, futureReminders, getPrefs, notifPermission, notifSupported, notify, registerPeriodic, saveSnapshot, setPrefs,
 } from '../lib/notify.js';
@@ -376,6 +377,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
     phone: (shop && shop.phone) || '',
     address: (shop && shop.address) || '',
     receipt_note: (shop && shop.receipt_note) || '',
+    owner_name: (shop && shop.owner_name) || '',
     msg_receipt: messageTemplate(shop, 'msg_receipt'),
     msg_client: messageTemplate(shop, 'msg_client'),
     msg_prospect: messageTemplate(shop, 'msg_prospect'),
@@ -389,7 +391,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
   // la boutique peut finir de charger après l'ouverture des réglages
   useEffect(() => {
     if (shop && !f.company && shop.company) {
-      const nf = { ...f, company: shop.company, phone: f.phone || shop.phone || '', address: f.address || shop.address || '' };
+      const nf = { ...f, company: shop.company, phone: f.phone || shop.phone || '', address: f.address || shop.address || '', owner_name: f.owner_name || shop.owner_name || '' };
       setF(nf);
       setSavedF(JSON.stringify(nf));
     }
@@ -409,18 +411,10 @@ function Settings({ onClose, unread, startPage, reqCount }) {
   }
   const [page, setPageRaw] = useState(startPage || null);
   const swipe = useRef(null);
-  // Le bouton / geste « retour » du téléphone ramène au menu des Réglages au lieu de tout fermer
-  function setPage(p) {
-    if (p && !page) { try { window.history.pushState({ yakSet: 1 }, ''); } catch (e) { /* ignoré */ } }
-    if (!p && page) { try { if (window.history.state && window.history.state.yakSet) { window.history.back(); return; } } catch (e) { /* ignoré */ } }
-    setPageRaw(p);
-  }
+  const setPage = setPageRaw;
   const closePage = () => { setPage(null); setErr(''); };
-  useEffect(() => {
-    const onPop = () => setPageRaw(null);
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  // Le bouton « retour » du téléphone ramène au menu des Réglages au lieu de tout fermer
+  useBackLayer(!!page, closePage);
   const [showMail, setShowMail] = useState(false);
   const [email, setEmail] = useState('');
   useEffect(() => {
@@ -465,7 +459,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
 
   if (page) {
     return (
-      <Sheet title={PAGES[page].title} onClose={closePage}>
+      <Sheet title={PAGES[page].title} onClose={closePage} noBack>
         <button type="button" className="set-back" onClick={() => { setPage(null); setErr(''); }}><Icon name="back" size={18} /> Réglages</button>
         <div className={'set-page page-' + page} onTouchStart={(e) => { const t = e.touches[0]; swipe.current = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) ? null : { x: t.clientX, y: t.clientY }; }}
           onTouchEnd={(e) => {
@@ -481,6 +475,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
             <>
               <p className="muted small">Ces informations sont affichées sur vos reçus.</p>
               <Field label="Nom de l'entreprise"><input value={f.company} onChange={set('company')} /></Field>
+              <Field label="Votre nom (chef d'entreprise)" hint="Il apparaît comme vendeur sur les reçus de vos ventes."><input value={f.owner_name} onChange={set('owner_name')} placeholder="Ex. Aminata Diallo" autoComplete="name" /></Field>
               <Field label="Téléphone"><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="Ex. 77 123 45 67" /></Field>
               <Field label="Adresse"><input value={f.address} onChange={set('address')} placeholder="Ex. Marché Sandaga, Dakar" /></Field>
               <Field label="Message en bas du reçu"><input value={f.receipt_note} onChange={set('receipt_note')} /></Field>
@@ -576,7 +571,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
   }
 
   return (
-    <Sheet title="Réglages" onClose={onClose}>
+    <Sheet title="Réglages" onClose={onClose} noBack>
       <div className="set-group">
         <button type="button" className="set-profile" onClick={() => setPage('account')}>
           <span className="set-avatar" data-notr>{initials}</span>
@@ -654,6 +649,19 @@ export function Shell() {
     } catch (e) { /* adresse illisible */ }
     return 'sale';
   });
+  // Bouton Retour du téléphone : revient à l'onglet précédent, ferme les fenêtres, et ne quitte
+  // l'appli qu'après confirmation
+  const backToast = useToast();
+  useEffect(() => { startBackStack(backToast); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const prevTab = useRef(tab);
+  const tabFromBack = useRef(false);
+  useEffect(() => {
+    const from = prevTab.current;
+    prevTab.current = tab;
+    if (from === tab) return;
+    if (tabFromBack.current) { tabFromBack.current = false; return; }
+    pushLayer(() => { tabFromBack.current = true; setTab(from); });
+  }, [tab]);
   // le profil « Entreprise » de ce téléphone prend le nom de la boutique
   const { user } = useShop();
   useEffect(() => {
@@ -758,6 +766,7 @@ export function Shell() {
   }, []);
   const [clock, setClock] = useState(fmtTime(Date.now()));
   const [settings, setSettings] = useState(false);
+  useBackLayer(settings, () => { setSettings(false); setSettingsPage(null); });
   const [settingsPage, setSettingsPage] = useState(null);
   const [reqs, setReqs] = useState([]);
   const isOwner = !!(loaded && me && me.role !== 'staff' && me.role !== 'disabled');

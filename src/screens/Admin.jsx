@@ -5,6 +5,7 @@ import { DAY, PAYMENTS, errMsg, fmtTime, fmt, fmtDate, fmtIso, normPhone, plural
 import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast } from '../components/ui.jsx';
 import { Bubbles } from '../components/FeedbackChat.jsx';
 import { notify } from '../lib/notify.js';
+import { useBackLayer } from '../lib/backstack.js';
 
 const LEAD_STATUS = [
   { id: 'a_contacter', label: 'À contacter', tone: 'neutral' },
@@ -56,6 +57,7 @@ function PlanAdmin({ shop }) {
 }
 
 function ShopDetail({ shop, onBack, onDeleted }) {
+  useBackLayer(true, onBack);
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -535,6 +537,7 @@ function AdminFeedback({ kind = 'avis' }) {
   const isChat = kind === 'chat';
   const [threads, setThreads] = useState(null);
   const [open, setOpen] = useState(null);
+  useBackLayer(!!open, () => setOpen(null));
   const [msgs, setMsgs] = useState([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);

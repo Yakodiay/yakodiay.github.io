@@ -8,6 +8,8 @@ import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Pill, RelanceBu
 import { canPickContacts, parseVcf, pickContacts, saveContacts } from '../lib/contacts.js';
 import { DictateButton, DictateChain, VoiceNote } from '../components/Voice.jsx';
 import { CancelItems } from '../components/CancelItems.jsx';
+import { useBackLayer } from '../lib/backstack.js';
+import { sb } from '../lib/supabase.js';
 
 const DOT = { ok: 'dot-ok', pending: 'dot-warn', late: 'dot-bad', none: '' };
 
@@ -232,6 +234,16 @@ function ClientDetail({ client, onBack, openReceipt }) {
     setBusy(false);
   }
 
+  async function delClient() {
+    if (!window.confirm('Supprimer la fiche de ' + client.name + ' ?\n\nSes ventes restent dans l\'historique, mais sa fiche, ses notes et sa note vocale seront effacées.')) return;
+    try {
+      await actions.deleteCustomer(client.id);
+      toast('Fiche client supprimée');
+      onBack();
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+  }
   return (
     <Card>
       <button className="back" onClick={onBack}><Icon name="back" size={18} /> Retour à la liste</button>
@@ -332,6 +344,9 @@ function ClientDetail({ client, onBack, openReceipt }) {
           </button>
         );
       })}
+      <div className="center" style={{ marginTop: 14 }}>
+        <button type="button" className="link-btn danger" onClick={delClient}><Icon name="trash" size={15} /> Supprimer la fiche client</button>
+      </div>
     </Card>
   );
 }
@@ -690,6 +705,17 @@ export function Clients({ openReceipt, goSell, intent }) {
 
   const client = selected && customers.find((c) => c.id === selected);
   const prospect = selProspect && prospects.find((p) => p.id === selProspect);
+  // bouton Retour du téléphone : revient à la liste
+  useBackLayer(!!client, () => setSelected(null));
+  useBackLayer(!!prospect, () => setSelProspect(null));
+  // le chef voit seulement le NOMBRE de clients de chaque vendeur
+  const { me } = useShop();
+  const isOwner = !!(me && me.role !== 'staff');
+  const [team, setTeam] = useState([]);
+  useEffect(() => {
+    if (!isOwner || !sb) return;
+    sb.rpc('team_client_counts').then(({ data, error }) => { if (!error) setTeam(data || []); });
+  }, [isOwner, customers.length]);
   const open = (id) => { setSelected(id); window.scrollTo(0, 0); };
 
   return (
@@ -707,6 +733,17 @@ export function Clients({ openReceipt, goSell, intent }) {
       {view === 'clients' && client && <ClientDetail client={client} onBack={() => setSelected(null)} openReceipt={openReceipt} />}
       {view === 'clients' && !client && (
         <>
+          {isOwner && team.length > 0 && (
+            <Card collapsible defaultOpen={false} title="Clients des vendeurs" icon="users" right={<span className="muted">{plural(team.reduce((x, t) => x + Number(t.clients || 0), 0), 'client', 'clients')}</span>}>
+              <p className="muted small">Chaque vendeur gère ses propres clients. Vous voyez ici leur nombre ; leurs fiches restent privées.</p>
+              {team.map((t) => (
+                <div className="row" key={t.staff_id}>
+                  <span className="grow">{t.name}{t.active === false ? <span className="muted"> · désactivé</span> : null}</span>
+                  <b>{plural(Number(t.clients || 0), 'client', 'clients')}</b>
+                </div>
+              ))}
+            </Card>
+          )}
           {(alerts.inactive > 0 || alerts.late > 0 || alerts.prospects > 0) && (
             <Card className="alerts">
               <div className="alerts-title"><Icon name="bell" size={18} /> À faire aujourd'hui</div>
