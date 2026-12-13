@@ -245,7 +245,7 @@ export function ShopProvider({ user, children }) {
     () => ({
       reload,
       async createSale({ items, customerName: rawName, customerPhone, payment, staff, extras: rawExtras = {} }) {
-        const customerName = capName(rawName);
+        const customerName = /^client( de passage)?$/i.test(rawName.trim()) ? (rawName.trim().length > 6 ? 'Client de passage' : 'Client') : capName(rawName);
         const extras = { ...rawExtras, zone: capFirst(rawExtras.zone), address: capFirst(rawExtras.address) };
         const client_ref = uuid();
         const args = {
