@@ -236,7 +236,7 @@ export function Summary({ openReceipt }) {
 
   const total = paid.reduce((t, s) => t + s.total, 0);
   const count = paid.length;
-  const nbClients = new Set(paid.map((s) => s.customer_id || s.customer_name)).size;
+  const nbClients = new Set(paid.filter((s) => s.customer_id).map((s) => s.customer_id)).size;
   const openOrders = sales.filter((s) => s.status === 'paid' && (s.delivery_status === 'validee' || s.delivery_status === 'en_livraison')).length;
   const debts = sales.filter((s) => remainingOf(s) > 0);
   const debtTotal = debts.reduce((t, s) => t + remainingOf(s), 0);

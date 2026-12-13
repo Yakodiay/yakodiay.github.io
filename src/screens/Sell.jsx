@@ -16,6 +16,8 @@ const FILTERS = [
   { id: 'low', label: 'Petit stock' },
 ];
 
+const PASSAGE = 'Client de passage';
+
 export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked, go }) {
   const { products, staff, pending, customers, actions, me } = useShop();
   const isStaff = me && me.role === 'staff';
@@ -141,7 +143,6 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   function toPayment() {
     setErr('');
     if (!lines.length) return setErr('Ajoutez au moins un produit au panier.');
-    if (!name.trim()) return setErr('Saisissez le nom du client.');
     if (team.length && !seller) return setErr('Choisissez le vendeur avant de valider.');
     if (seller && !isUnlocked && !/^\d{4}$/.test(pin)) return setErr('Saisissez le code à 4 chiffres de ' + seller.name + '.');
     if (delivery && !zone.trim()) return setErr('Indiquez la zone de livraison.');
@@ -151,6 +152,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   async function choosePay(m) {
     setPayment(m);
     setErr('');
+    if (m === 'credit' && !name.trim()) return setErr('Pour une vente à crédit, saisissez le nom du client.');
     if (m !== 'credit') await validate(m);
   }
   async function pickContact() {
@@ -162,7 +164,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
 
   async function validate(method = payment) {
     setErr('');
-    if (!name.trim()) return setErr('Saisissez le nom du client.');
+    if (method === 'credit' && !name.trim()) return setErr('Pour une vente à crédit, saisissez le nom du client.');
     if (!lines.length) return setErr('Ajoutez au moins un produit au panier.');
     if (team.length) {
       if (!seller) return setErr('Choisissez le vendeur avant de valider.');
@@ -198,7 +200,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
     };
     setBusy(true);
     try {
-      const sale = await actions.createSale({ items: lines, customerName: name.trim(), customerPhone: phone.trim(), payment: method, staff: isStaff ? { id: me.staffId, name: me.staffName } : seller || null, extras });
+      const sale = await actions.createSale({ items: lines, customerName: name.trim() || (phone.trim() ? 'Client' : PASSAGE), customerPhone: phone.trim(), payment: method, staff: isStaff ? { id: me.staffId, name: me.staffName } : seller || null, extras });
       confetti();
       setCart({});
       setName('');
@@ -320,11 +322,11 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
               ))
             )}
 
-            <h4 className="sub">Client</h4>
+            <h4 className="sub">Client <span className="muted small">(facultatif)</span></h4>
             <div className={'frow' + (listening === 'name' ? ' listening' : '')}>
               <label className="lf">
                 <span>Nom du client</span>
-                <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setName(capName(name))} placeholder="Ex. Awa Diop" autoComplete="off" />
+                <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setName(capName(name))} placeholder="Laisser vide : client de passage" autoComplete="off" />
               </label>
               <DictateButton label="Dicter le nom" onText={(t) => setName(capName(t.replace(/\.$/, '')))} />
             </div>
