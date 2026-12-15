@@ -319,6 +319,35 @@ export function ShopProvider({ user, children }) {
           }
           return row;
         }),
+      // Import d'une liste (Excel / CSV) : nouveaux produits par paquets, puis mises à jour de prix et de stock
+      async importProducts(plan, onProgress) {
+        const staff = !!(meRef.current && meRef.current.role === 'staff');
+        const total = plan.add.length + plan.update.length;
+        let done = 0;
+        try {
+          for (let i = 0; i < plan.add.length; i += 50) {
+            const chunk = plan.add.slice(i, i + 50);
+            const rows = await q(sb.from('products').insert(chunk.map((p) => ({ name: p.name, price: p.price || 0, stock: p.stock }))).select('id, name'));
+            if (staff) {
+              for (const row of rows || []) {
+                const p = chunk.find((c) => c.name === row.name);
+                if (p && p.stock != null) await q(sb.rpc('set_stock', { p_product_id: row.id, p_stock: p.stock }));
+              }
+            }
+            done += chunk.length;
+            if (onProgress) onProgress(done, total);
+          }
+          for (const u of plan.update) {
+            if (u.price != null) await q(sb.from('products').update({ price: u.price, updated_at: new Date().toISOString() }).eq('id', u.id));
+            if (u.stock != null) await q(sb.rpc('set_stock', { p_product_id: u.id, p_stock: u.stock }));
+            done++;
+            if (onProgress) onProgress(done, total);
+          }
+        } finally {
+          await reload();
+        }
+        return done;
+      },
       transferStock: (productId, staffId, qty) =>
         after(() => q(sb.rpc('transfer_stock', { p_product_id: productId, p_staff_id: staffId, p_qty: qty }))),
       async updateProduct(id, p, stockChanged) {
