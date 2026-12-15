@@ -527,11 +527,52 @@ function Diagnostic() {
   );
 }
 
+// Message à tous les chefs d'entreprise : il arrive dans le chat Yaltris de chaque boutique
+const BROADCAST_DEFAULT = "Bonjour {nom}, toute l'équipe Yaltris by Madeyla vous remercie pour votre confiance ! Nous sommes heureux d'accompagner {boutique} au quotidien. N'hésitez pas à nous écrire ici pour toute question.";
+const BROADCAST_KEY = 'yak-broadcast-tpl';
+function BroadcastCard() {
+  const toast = useToast();
+  const [text, setText] = useState(() => { try { return localStorage.getItem(BROADCAST_KEY) || BROADCAST_DEFAULT; } catch { return BROADCAST_DEFAULT; } });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  function edit(v) {
+    setText(v);
+    try { localStorage.setItem(BROADCAST_KEY, v); } catch { /* ignoré */ }
+  }
+  const insert = (tag) => edit(text + (text && !/\s$/.test(text) ? ' ' : '') + tag);
+  const preview = text.replace(/\{nom\}/g, 'Awa Diop').replace(/\{boutique\}/g, 'Awa Couture');
+  async function send() {
+    setErr('');
+    if (!text.trim()) return setErr('Écrivez votre message.');
+    if (!window.confirm("Envoyer ce message à tous les chefs d'entreprise ?\n\nIl arrivera dans le chat Yaltris de chaque boutique.")) return;
+    setBusy(true);
+    const { data, error } = await sb.rpc('admin_broadcast', { p_body: text.trim() });
+    setBusy(false);
+    if (error) return setErr(/could not find/i.test(error.message || '') ? 'Lancez la mise à jour SQL « message à tous » dans Supabase.' : errMsg(error));
+    toast('Message envoyé à ' + plural(data || 0, 'boutique', 'boutiques'));
+  }
+  return (
+    <Card title="Message à tous les chefs d'entreprise" icon="chat" tone="violet">
+      <p className="muted small">Remerciement, nouveauté, vœux… Modifiez le message : chaque chef d'entreprise le reçoit dans son chat Yaltris, avec son nom.</p>
+      <textarea rows={5} value={text} onChange={(e) => edit(e.target.value)} maxLength={2000} aria-label="Message à envoyer" />
+      <div className="tag-row">
+        <button type="button" className="chip" onClick={() => insert('{nom}')}>+ Nom du chef</button>
+        <button type="button" className="chip" onClick={() => insert('{boutique}')}>+ Nom de la boutique</button>
+        <button type="button" className="chip" onClick={() => edit(BROADCAST_DEFAULT)}>Message de remerciement</button>
+      </div>
+      <div className="broadcast-preview"><span className="muted small">Aperçu :</span><p data-notr>{preview}</p></div>
+      <ErrorText>{err}</ErrorText>
+      <Button variant="primary" block icon="chat" busy={busy} onClick={send}>Envoyer à tout le monde</Button>
+    </Card>
+  );
+}
+
 // Discussions avec les adhérents (avis sur l'application)
 function AdminMessages({ initial = 'chat' }) {
   const [k, setK] = useState(initial);
   return (
     <div className="stack">
+      <BroadcastCard />
       <Segmented value={k} options={[{ id: 'chat', label: 'Chat en direct' }, { id: 'avis', label: 'Avis' }]} onChange={setK} />
       <AdminFeedback key={k} kind={k} />
     </div>

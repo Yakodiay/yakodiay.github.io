@@ -4,7 +4,7 @@ import { sb } from '../lib/supabase.js';
 import { DEFAULT_MESSAGES, errMsg, fmt, fmtIso, fmtTime, messageTemplate, plural, waLink } from '../lib/format.js';
 import { exportProducts, exportSales } from '../lib/exports.js';
 import { saveContacts } from '../lib/contacts.js';
-import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoPrice } from '../lib/plans.js';
+import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
@@ -288,8 +288,8 @@ function PlanCardOwner() {
   const promo = promoPrice(code);
   const proPrice = promo || PRO_PRICE;
   const ask = (name, price) => 'Bonjour, je souhaite l\'abonnement ' + name + ' Yaltris by Madeyla (' + fmt(price) + ' par mois'
-    + (name === 'Pro' && promo ? ', code promo ' + code.trim().toUpperCase() : '') + '). Boutique : ' + ((shop && shop.company) || '')
-    + '. Je paie par Wave / Orange Money au ' + PAY_NUMBER + ' et je vous envoie la capture du paiement.';
+    + (name === 'Pro' && promo ? ', code promo ' + promoName(code) : '') + '). Boutique : ' + ((shop && shop.company) || '')
+    + '. Voici la capture de mon paiement.';
   const link = (name, price) => (PRO_WHATSAPP
     ? waLink(PRO_WHATSAPP, ask(name, price))
     : 'mailto:' + PRO_EMAIL + '?subject=' + encodeURIComponent('Abonnement ' + name) + '&body=' + encodeURIComponent(ask(name, price)));
@@ -319,7 +319,8 @@ function PlanCardOwner() {
           <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code promo" aria-label="Code promo" autoCapitalize="characters" />
           {code.trim() && (promo ? <span className="ok b">Code appliqué ✓</span> : <span className="muted small">Code inconnu</span>)}
         </div>
-        <a className="btn primary block" href={link('Pro', proPrice)} target="_blank" rel="noopener noreferrer"><Icon name="star" size={18} /> Choisir Pro</a>
+        <a className="btn primary block wave-btn" href={waveLink(proPrice)} target="_blank" rel="noopener noreferrer"><Icon name="phone" size={18} /> Payer {fmt(proPrice)} avec Wave</a>
+        <a className="btn block" href={link('Pro', proPrice)} target="_blank" rel="noopener noreferrer"><Icon name="star" size={18} /> Envoyer la capture : Pro</a>
       </div>
       <div className={'plan-box premium' + (info.plan === 'premium' && info.active ? ' current' : '')}>
         <div className="plan-name"><Icon name="store" size={18} /> Premium</div>
@@ -328,13 +329,14 @@ function PlanCardOwner() {
           <li><Icon name="check" size={16} /> Votre boutique visible en public : vitrine en ligne avec commandes WhatsApp</li>
         </ul>
         <div className="plan-price"><strong>{fmt(PREMIUM_PRICE)}</strong><span>par mois</span></div>
-        <a className="btn primary block" href={link('Premium', PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer"><Icon name="store" size={18} /> Choisir Premium</a>
+        <a className="btn primary block wave-btn" href={waveLink(PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer"><Icon name="phone" size={18} /> Payer {fmt(PREMIUM_PRICE)} avec Wave</a>
+        <a className="btn block" href={link('Premium', PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer"><Icon name="store" size={18} /> Envoyer la capture : Premium</a>
       </div>
       <div className="pay-how">
         <b><Icon name="phone" size={16} /> Comment payer</b>
         <ol>
-          <li>Envoyez le montant par <b>Wave</b> ou <b>Orange Money</b> au <b data-notr>{PAY_NUMBER}</b> (Madeyla).</li>
-          <li>Appuyez sur « Choisir Pro » ou « Choisir Premium » et envoyez la capture du paiement sur WhatsApp.</li>
+          <li>Appuyez sur « Payer avec Wave » : le paiement à Madeyla s'ouvre avec le bon montant. (Orange Money : envoyez au <b data-notr>{PAY_NUMBER}</b>.)</li>
+          <li>Appuyez ensuite sur « Envoyer la capture » et envoyez la capture du paiement sur WhatsApp.</li>
           <li>Votre abonnement est activé dès réception du paiement.</li>
         </ol>
         <p className="muted small">Vos données restent toujours enregistrées.</p>
