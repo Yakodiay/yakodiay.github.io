@@ -1140,3 +1140,10 @@ input.switch:checked::after { transform: translateX(20px); }
 /* Suggestions du nom de l'entreprise (connexion collaborateur) */
 .shop-sugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .shop-sugg button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid #ddd6fe; background: #f5f3ff; color: #5b21b6; font-weight: 600; font-size: 14px; cursor: pointer; }
+
+/* Pro Max : message à tous */
+.tag-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.broadcast-preview { background: rgba(127,127,127,.08); border-radius: 12px; padding: 10px 12px; margin: 6px 0 10px; }
+.broadcast-preview p { margin: 4px 0 0; white-space: pre-wrap; }
+.btn.wave-btn, .btn.primary.wave-btn { background: #1dc8f2 !important; background-image: none !important; box-shadow: none; border-color: #1dc8f2 !important; color: #06283d !important; }
+.plan-box .btn + .btn { margin-top: 8px; }
