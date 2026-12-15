@@ -1147,3 +1147,21 @@ input.switch:checked::after { transform: translateX(20px); }
 .broadcast-preview p { margin: 4px 0 0; white-space: pre-wrap; }
 .btn.wave-btn, .btn.primary.wave-btn { background: #1dc8f2 !important; background-image: none !important; box-shadow: none; border-color: #1dc8f2 !important; color: #06283d !important; }
 .plan-box .btn + .btn { margin-top: 8px; }
+
+/* Messages groupés */
+.group-msg { margin-top: 18px; }
+.tpl-opt { display: flex; gap: 10px; align-items: flex-start; border: 1.5px solid var(--border); border-radius: 14px; padding: 10px 12px; margin: 8px 0; cursor: pointer; }
+.tpl-opt.on { border-color: var(--violet); background: rgba(124, 58, 237, .06); }
+.tpl-opt input { margin-top: 4px; width: auto; flex: none; }
+.tpl-opt > span { display: flex; flex-direction: column; gap: 2px; }
+.tpl-edit { border: 1px solid var(--border); border-radius: 14px; padding: 10px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.progress-line { height: 8px; border-radius: 99px; background: rgba(127,127,127,.15); overflow: hidden; margin-top: 10px; }
+.progress-line span { display: block; height: 100%; background: #22c55e; }
+.ok-text { color: #16a34a; font-weight: 700; }
+.group-list { margin-top: 10px; }
+.group-list summary { cursor: pointer; color: var(--violet); font-weight: 600; padding: 6px 0; }
+
+/* Import de produits */
+.import-plan { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.import-preview summary, .import-errors summary { cursor: pointer; color: var(--violet); font-weight: 600; padding: 4px 0; }
+.import-preview .row.small { font-size: 13px; padding: 6px 0; }
