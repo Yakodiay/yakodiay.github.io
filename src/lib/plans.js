@@ -1,16 +1,20 @@
 // Abonnements Yaltris : pas de forfait gratuit.
 // 7 jours d'essai (fonctions Pro), puis Pro ou Premium. La vitrine publique demande Premium payé.
 export const TRIAL_DAYS = 7;
-export const PRO_PRICE = 5000; // FCFA par mois
+export const PRO_PRICE = 6500; // FCFA par mois
 export const PREMIUM_PRICE = 10000; // FCFA par mois : Pro + vitrine publique
 // Codes promo (forfait Pro) : prix mensuel réduit
-export const PROMO_CODES = { DEBBO2027: 3500 };
-export const promoPrice = (code) => PROMO_CODES[String(code || '').trim().toUpperCase()] || null;
+export const PROMO_CODES = { DEBBO2027: 5000 };
+export const promoPrice = (code) => PROMO_CODES[String(code || '').replace(/\s+/g, '').toUpperCase()] || null;
+export const promoName = (code) => String(code || '').replace(/\s+/g, '').toUpperCase();
 // Numéro WhatsApp qui reçoit les demandes d'abonnement
 export const PRO_WHATSAPP = '221782294801';
 export const PRO_EMAIL = 'conseil@madeyla.com';
 // Numéro Wave / Orange Money qui reçoit les paiements d'abonnement
 export const PAY_NUMBER = '78 229 48 01';
+// Lien de paiement marchand Wave de Madeyla (le montant est pré-rempli)
+export const WAVE_LINK = 'https://pay.wave.com/m/M_sn_AAsgK8DkW1C6/c/sn/';
+export const waveLink = (amount) => WAVE_LINK + '?amount=' + amount;
 
 const today = () => new Date().toISOString().slice(0, 10);
 
