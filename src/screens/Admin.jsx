@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PREMIUM_PRICE, PRO_PRICE, planInfo } from '../lib/plans.js';
+import { useGroupTemplates } from '../lib/groupMessages.js';
 import { sb } from '../lib/supabase.js';
 import { DAY, PAYMENTS, errMsg, fmtTime, fmt, fmtDate, fmtIso, normPhone, plural, prettyPhone, todayIso, waLink } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast } from '../components/ui.jsx';
@@ -567,12 +568,68 @@ function BroadcastCard() {
   );
 }
 
+// Messages groupés proposés à toutes les boutiques : chaque modification enregistrée
+// se met à jour chez les adhérents qui ont choisi ce message
+function GroupTemplateRow({ t, onDone }) {
+  const toast = useToast();
+  const [title, setTitle] = useState(t.title || '');
+  const [body, setBody] = useState(t.body || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const dirty = title !== (t.title || '') || body !== (t.body || '');
+  async function save() {
+    if (!body.trim()) return setErr('Écrivez le message.');
+    setBusy(true); setErr('');
+    const row = { title: title.trim(), body: body.trim(), updated_at: new Date().toISOString() };
+    const { error } = t.id ? await sb.from('group_templates').update(row).eq('id', t.id) : await sb.from('group_templates').insert({ ...row, sort: t.sort || 0 });
+    setBusy(false);
+    if (error) return setErr(errMsg(error));
+    toast(t.id ? 'Message mis à jour chez tous les adhérents' : 'Message ajouté');
+    onDone();
+  }
+  async function del() {
+    if (!window.confirm('Supprimer ce message proposé ? Les boutiques qui l\'avaient choisi passeront au premier message proposé.')) return;
+    const { error } = await sb.from('group_templates').delete().eq('id', t.id);
+    if (error) return setErr(errMsg(error));
+    toast('Message supprimé');
+    onDone();
+  }
+  return (
+    <div className="tpl-edit">
+      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Titre (ex. Remerciement)" aria-label="Titre du message" />
+      <textarea rows={4} value={body} onChange={(e) => setBody(e.target.value)} aria-label="Message proposé" />
+      <ErrorText>{err}</ErrorText>
+      <div className="grid2">
+        <Button small variant="primary" busy={busy} disabled={!dirty && !!t.id} onClick={save}>{t.id ? 'Enregistrer' : 'Ajouter'}</Button>
+        {t.id ? <Button small variant="danger-ghost" onClick={del}>Supprimer</Button> : <Button small onClick={onDone}>Annuler</Button>}
+      </div>
+    </div>
+  );
+}
+
+function GroupTemplatesAdmin() {
+  const [tpls, reload] = useGroupTemplates();
+  const [adding, setAdding] = useState(false);
+  return (
+    <Card collapsible defaultOpen={false} title="Messages groupés proposés aux adhérents" icon="users" tone="green" right={<span className="muted">{tpls.length}</span>}>
+      <p className="muted small">
+        Les boutiques les retrouvent dans Réglages → Messages WhatsApp → Message groupé. Quand vous enregistrez une modification, elle s'applique automatiquement chez toutes celles qui utilisent ce message (pas chez celles qui ont écrit le leur). Mots remplacés : <code>{'{cliente}'}</code> <code>{'{boutique}'}</code>
+      </p>
+      {tpls.map((t) => <GroupTemplateRow key={t.id + (t.updated_at || '')} t={t} onDone={reload} />)}
+      {adding
+        ? <GroupTemplateRow t={{ title: '', body: '', sort: tpls.length + 1 }} onDone={() => { setAdding(false); reload(); }} />
+        : <Button block icon="plus" onClick={() => setAdding(true)}>Ajouter un message proposé</Button>}
+    </Card>
+  );
+}
+
 // Discussions avec les adhérents (avis sur l'application)
 function AdminMessages({ initial = 'chat' }) {
   const [k, setK] = useState(initial);
   return (
     <div className="stack">
       <BroadcastCard />
+      <GroupTemplatesAdmin />
       <Segmented value={k} options={[{ id: 'chat', label: 'Chat en direct' }, { id: 'avis', label: 'Avis' }]} onChange={setK} />
       <AdminFeedback key={k} kind={k} />
     </div>

@@ -1,8 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { errMsg, fmt, fmtDate, fmtTime, imageToDataUrl, plural } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Thumb, useToast } from '../components/ui.jsx';
 import { Scanner } from '../components/Scanner.jsx';
+import { parseProducts, planImport, readTable } from '../lib/importProducts.js';
+import { exportProducts } from '../lib/exports.js';
 
 const MOVE_LABEL = { initial: 'Stock initial', vente: 'Vente', reassort: 'Réapprovisionnement', annulation: 'Annulation', correction: 'Correction', transfert: 'Transfert' };
 const blank = { name: '', price: '', barcode: '', stock: '', photo: '' };
@@ -190,6 +192,8 @@ export function Products() {
         </div>
       </Card>
 
+      <ImportProducts />
+
       <Card collapsible title="Catalogue" icon="box" tone="blue" right={<span className="muted">{plural(products.length, 'produit', 'produits')}</span>}>
         {!products.length ? (
           <Empty>Aucun produit pour l'instant. Ajoutez le premier ci-dessus.</Empty>
@@ -297,5 +301,97 @@ export function Products() {
         ))}
       </Card>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- Import d'une liste de produits
+function ImportProducts() {
+  const { products, actions } = useShop();
+  const toast = useToast();
+  const [plan, setPlan] = useState(null);
+  const [fileName, setFileName] = useState('');
+  const [errors, setErrors] = useState([]);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [prog, setProg] = useState(null);
+  const inputRef = useRef(null);
+
+  async function pick(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setErr(''); setPlan(null); setErrors([]); setFileName(file.name);
+    try {
+      const { rows, errors: errs } = parseProducts(await readTable(file));
+      if (!rows.length) return setErr("Aucun produit trouvé. Le fichier doit avoir une colonne « Nom » (ou « Produit »), et si possible « Prix » et « Stock ».");
+      setErrors(errs);
+      setPlan(planImport(rows, products));
+    } catch (x) {
+      setErr(x.message || 'Fichier illisible.');
+    }
+  }
+  async function run() {
+    setBusy(true); setErr(''); setProg([0, plan.add.length + plan.update.length]);
+    try {
+      const n = await actions.importProducts(plan, (d, t) => setProg([d, t]));
+      toast(plural(n, 'produit importé', 'produits importés'));
+      setPlan(null); setFileName(''); setErrors([]);
+    } catch (x) {
+      setErr(errMsg(x) + ' — relancez l\'import : les produits déjà ajoutés ne seront pas recréés.');
+    }
+    setBusy(false); setProg(null);
+  }
+  function template() {
+    if (products.length) return exportProducts(products);
+    const csv = '\uFEFFProduit;Prix (FCFA);Stock\r\nExemple : Savon karité;1500;20\r\n';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'modele-produits.csv';
+    a.click();
+  }
+  const fmtStock = (v) => (v == null ? 'illimité' : v);
+  return (
+    <Card collapsible defaultOpen={false} title="Importer une liste (Excel)" icon="upload" tone="green">
+      <p className="muted small">
+        Ajoutez ou mettez à jour tous vos produits d'un coup avec un fichier Excel (.xlsx) ou CSV : une colonne <b>Produit</b>, une colonne <b>Prix</b> et une colonne <b>Stock</b>. Les produits qui existent déjà gardent leur fiche : seuls le prix et le stock sont mis à jour.
+      </p>
+      <div className="grid2">
+        <Button block icon="upload" onClick={() => inputRef.current && inputRef.current.click()}>Choisir le fichier</Button>
+        <Button block icon="download" onClick={template}>{products.length ? 'Ma liste actuelle' : 'Modèle à remplir'}</Button>
+      </div>
+      <p className="muted small">Astuce : téléchargez « Ma liste actuelle », corrigez les stocks dans Excel, puis importez le fichier.</p>
+      <input ref={inputRef} type="file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={pick} />
+      <ErrorText>{err}</ErrorText>
+      {plan && (
+        <div className="import-plan">
+          <div className="b">{fileName}</div>
+          <div className="kpis three">
+            <div className="kpi"><div className="v">{plan.add.length}</div><div className="l">Nouveaux</div></div>
+            <div className="kpi"><div className="v">{plan.update.length}</div><div className="l">Mis à jour</div></div>
+            <div className="kpi"><div className="v">{plan.same}</div><div className="l">Inchangés</div></div>
+          </div>
+          {errors.length > 0 && (
+            <details className="import-errors"><summary>{plural(errors.length, 'ligne ignorée', 'lignes ignorées')}</summary>{errors.slice(0, 30).map((x) => <div key={x} className="muted small">{x}</div>)}</details>
+          )}
+          {(plan.add.length > 0 || plan.update.length > 0) && (
+            <details className="import-preview">
+              <summary>Voir le détail</summary>
+              {plan.add.slice(0, 40).map((p) => <div className="row small" key={'a' + p.name}><span className="grow">+ {p.name}</span><span>{fmt(p.price)} · {fmtStock(p.stock)}</span></div>)}
+              {plan.update.slice(0, 40).map((u) => (
+                <div className="row small" key={'u' + u.id}>
+                  <span className="grow">{u.name}</span>
+                  <span>{u.price != null ? fmt(u.oldPrice) + ' → ' + fmt(u.price) : ''}{u.price != null && u.stock != null ? ' · ' : ''}{u.stock != null ? 'stock ' + fmtStock(u.oldStock) + ' → ' + u.stock : ''}</span>
+                </div>
+              ))}
+            </details>
+          )}
+          {prog && <div className="progress-line"><span style={{ width: Math.round((prog[0] / Math.max(1, prog[1])) * 100) + '%' }} /></div>}
+          {plan.add.length + plan.update.length > 0 ? (
+            <Button variant="primary" block icon="check" busy={busy} onClick={run}>Importer {plural(plan.add.length + plan.update.length, 'changement', 'changements')}</Button>
+          ) : <p className="center ok-text">Tout est déjà à jour ✓</p>}
+          {!busy && <button type="button" className="link muted" onClick={() => { setPlan(null); setFileName(''); }}>Annuler</button>}
+        </div>
+      )}
+    </Card>
   );
 }

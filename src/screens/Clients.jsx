@@ -10,6 +10,7 @@ import { DictateButton, DictateChain, VoiceNote } from '../components/Voice.jsx'
 import { CancelItems } from '../components/CancelItems.jsx';
 import { useBackLayer } from '../lib/backstack.js';
 import { sb } from '../lib/supabase.js';
+import { fillGroup, groupMessage, useGroupTemplates } from '../lib/groupMessages.js';
 
 const DOT = { ok: 'dot-ok', pending: 'dot-warn', late: 'dot-bad', none: '' };
 
@@ -347,6 +348,65 @@ function ClientDetail({ client, onBack, openReceipt }) {
       <div className="center" style={{ marginTop: 14 }}>
         <button type="button" className="link-btn danger" onClick={delClient}><Icon name="trash" size={15} /> Supprimer la fiche client</button>
       </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Message groupé
+const SENT_KEY = 'yak-group-sent';
+function GroupMessage({ list }) {
+  const { shop } = useShop();
+  const [tpls] = useGroupTemplates();
+  const [text, setText] = useState('');
+  const [edited, setEdited] = useState(false);
+  const [sent, setSent] = useState(() => { try { return JSON.parse(sessionStorage.getItem(SENT_KEY) || '{}'); } catch { return {}; } });
+  useEffect(() => { if (!edited) setText(groupMessage(shop, tpls)); }, [shop, tpls, edited]);
+  const withPhone = list.filter(({ c }) => c.phone);
+  const done = withPhone.filter(({ c }) => sent[c.id]).length;
+  const next = withPhone.find(({ c }) => !sent[c.id]);
+  function mark(id, v = true) {
+    const n = { ...sent, [id]: v };
+    if (!v) delete n[id];
+    setSent(n);
+    try { sessionStorage.setItem(SENT_KEY, JSON.stringify(n)); } catch { /* ignoré */ }
+  }
+  function restart() {
+    setSent({});
+    try { sessionStorage.removeItem(SENT_KEY); } catch { /* ignoré */ }
+  }
+  const href = (c) => 'https://wa.me/' + c.phone + '?text=' + encodeURIComponent(fillGroup(text, shop, c.name));
+  return (
+    <Card collapsible defaultOpen={false} title="Message groupé" icon="chat" tone="green" right={<span className="muted">{plural(withPhone.length, 'client', 'clients')}</span>}>
+      <p className="muted small">
+        Un message à tous les clients affichés (les filtres ci-dessous s'appliquent). Appuyez sur « Envoyer au suivant » : WhatsApp s'ouvre avec le message prêt, envoyez-le puis revenez ici pour le client suivant.
+      </p>
+      <textarea rows={4} value={text} onChange={(e) => { setText(e.target.value); setEdited(true); }} aria-label="Message groupé" />
+      {edited && <button type="button" className="link muted" onClick={() => setEdited(false)}>Reprendre mon message enregistré</button>}
+      {!withPhone.length ? <Empty>Aucun client avec numéro.</Empty> : (
+        <>
+          <div className="progress-line"><span style={{ width: Math.round((done / withPhone.length) * 100) + '%' }} /></div>
+          <p className="muted small center">{done} / {withPhone.length} envoyés</p>
+          {next ? (
+            <a className="btn primary block whatsapp" target="_blank" rel="noopener noreferrer" href={href(next.c)} onClick={() => mark(next.c.id)}>
+              <Icon name="chat" size={18} /> Envoyer au suivant : {next.c.name}
+            </a>
+          ) : (
+            <p className="center ok-text">Message envoyé à tous ✓</p>
+          )}
+          <details className="group-list">
+            <summary>Voir la liste</summary>
+            {withPhone.map(({ c }) => (
+              <div className="row" key={c.id}>
+                <div className="grow"><div className="b">{c.name}</div><div className="muted small">{prettyPhone(c.phone)}</div></div>
+                {sent[c.id]
+                  ? <button type="button" className="link-btn" onClick={() => mark(c.id, false)}>✓ Envoyé</button>
+                  : <a className="btn small whatsapp" target="_blank" rel="noopener noreferrer" href={href(c)} onClick={() => mark(c.id)}><Icon name="chat" size={16} /> Envoyer</a>}
+              </div>
+            ))}
+          </details>
+          {done > 0 && <button type="button" className="link muted" onClick={restart}>Recommencer l'envoi</button>}
+        </>
+      )}
     </Card>
   );
 }
@@ -764,6 +824,8 @@ export function Clients({ openReceipt, goSell, intent }) {
               )}
             </Card>
           )}
+
+          <GroupMessage list={rows} />
 
           <Card title="Clients" icon="users" tone="violet" right={<span className="muted">{plural(customers.length, 'client', 'clients')}</span>}>
             <ImportContacts />

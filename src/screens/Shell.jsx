@@ -4,6 +4,7 @@ import { sb } from '../lib/supabase.js';
 import { DEFAULT_MESSAGES, errMsg, fmt, fmtIso, fmtTime, messageTemplate, plural, waLink } from '../lib/format.js';
 import { exportProducts, exportSales } from '../lib/exports.js';
 import { saveContacts } from '../lib/contacts.js';
+import { GROUP_FALLBACK, useGroupTemplates } from '../lib/groupMessages.js';
 import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
@@ -370,6 +371,33 @@ function Paywall({ onSettings }) {
   );
 }
 
+// Message groupé : un message proposé par Yaltris (mis à jour automatiquement) ou le sien
+function GroupMessageSettings({ f, setF }) {
+  const [tpls] = useGroupTemplates();
+  const custom = !!(f.msg_group && f.msg_group.trim());
+  const cur = f.msg_group_tpl || (tpls[0] && tpls[0].id);
+  const curBody = (tpls.find((t) => t.id === cur) || tpls[0] || { body: GROUP_FALLBACK }).body;
+  return (
+    <div className="group-msg">
+      <h4 className="sub">Message groupé (à tous vos clients)</h4>
+      <p className="muted small">
+        À envoyer depuis Clients → « Message groupé ». Choisissez un message proposé par Yaltris : il se met à jour tout seul quand nous l'améliorons. Ou écrivez le vôtre, rien que pour votre boutique.
+      </p>
+      {tpls.map((t) => (
+        <label key={t.id} className={'tpl-opt' + (!custom && cur === t.id ? ' on' : '')}>
+          <input type="radio" name="grp" checked={!custom && cur === t.id} onChange={() => setF({ ...f, msg_group: '', msg_group_tpl: t.id })} />
+          <span><b>{t.title || 'Message proposé'}</b><span className="muted small" data-notr>{t.body}</span></span>
+        </label>
+      ))}
+      <label className={'tpl-opt' + (custom ? ' on' : '')}>
+        <input type="radio" name="grp" checked={custom} onChange={() => setF({ ...f, msg_group: f.msg_group || curBody })} />
+        <span><b>Mon propre message</b><span className="muted small">Modifiable pour votre boutique uniquement.</span></span>
+      </label>
+      {custom && <textarea rows={4} value={f.msg_group} onChange={(e) => setF({ ...f, msg_group: e.target.value })} aria-label="Mon message groupé" />}
+    </div>
+  );
+}
+
 function Settings({ onClose, unread, startPage, reqCount }) {
   const { shop, sales, products, customers, actions, me } = useShop();
   const isStaff = me && me.role === 'staff';
@@ -384,6 +412,8 @@ function Settings({ onClose, unread, startPage, reqCount }) {
     msg_client: messageTemplate(shop, 'msg_client'),
     msg_prospect: messageTemplate(shop, 'msg_prospect'),
     msg_promo: messageTemplate(shop, 'msg_promo'),
+    msg_group: (shop && shop.msg_group) || '',
+    msg_group_tpl: (shop && shop.msg_group_tpl) || null,
     inactivity_days: String((shop && shop.inactivity_days) || 30),
   });
   const [busy, setBusy] = useState(false);
@@ -495,7 +525,8 @@ function Settings({ onClose, unread, startPage, reqCount }) {
               <Field label="Relance d'un client"><textarea rows={3} value={f.msg_client} onChange={set('msg_client')} /></Field>
               <Field label="Relance d'un prospect"><textarea rows={3} value={f.msg_prospect} onChange={set('msg_prospect')} /></Field>
               <Field label="Promotion livraison groupée (par zone)"><textarea rows={3} value={f.msg_promo} onChange={set('msg_promo')} /></Field>
-              <button type="button" className="link muted" onClick={() => setF({ ...f, ...DEFAULT_MESSAGES })}>Revenir aux messages proposés</button>
+              <GroupMessageSettings f={f} setF={setF} />
+              <button type="button" className="link muted" onClick={() => setF({ ...f, ...DEFAULT_MESSAGES, msg_group: '' })}>Revenir aux messages proposés</button>
               {saveBtn}
             </>
           )}
