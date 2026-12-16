@@ -1173,3 +1173,9 @@ input.switch:checked::after { transform: translateX(20px); }
 .share-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(127,127,127,.12); }
 .share-item:last-child { border-bottom: 0; }
 .share-item input { width: auto; flex: none; }
+
+/* Pro Max : ajuster les jours */
+.days-admin { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; }
+.days-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+.days-row .btn { flex: 1 1 0; min-width: 60px; }
+.days-row input[type=date] { flex: 1 1 150px; }
