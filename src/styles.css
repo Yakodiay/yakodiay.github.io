@@ -1165,3 +1165,11 @@ input.switch:checked::after { transform: translateX(20px); }
 .import-plan { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
 .import-preview summary, .import-errors summary { cursor: pointer; color: var(--violet); font-weight: 600; padding: 4px 0; }
 .import-preview .row.small { font-size: 13px; padding: 6px 0; }
+
+/* Partage du stock */
+.share-stock { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.share-pick { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 10px; }
+.share-list { max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 12px; padding: 4px 10px; }
+.share-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(127,127,127,.12); }
+.share-item:last-child { border-bottom: 0; }
+.share-item input { width: auto; flex: none; }
