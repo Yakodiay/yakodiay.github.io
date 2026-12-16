@@ -5,6 +5,7 @@ import { Button, Card, Empty, ErrorText, Field, Icon, Thumb, useToast } from '..
 import { Scanner } from '../components/Scanner.jsx';
 import { parseProducts, planImport, readTable } from '../lib/importProducts.js';
 import { exportProducts } from '../lib/exports.js';
+import { normName as normText } from '../lib/importProducts.js';
 
 const MOVE_LABEL = { initial: 'Stock initial', vente: 'Vente', reassort: 'Réapprovisionnement', annulation: 'Annulation', correction: 'Correction', transfert: 'Transfert' };
 const blank = { name: '', price: '', barcode: '', stock: '', photo: '' };
@@ -36,8 +37,9 @@ export function Products() {
   const stockLine = (p) => {
     if (p.stock == null) return 'Stock illimité';
     const team = (p.holders || []).filter((h) => (isStaff ? !h.staff_id : h.staff_id));
-    let t = (isStaff || team.length ? 'Mon stock : ' : 'Stock : ') + p.stock + (p.stock <= p.low_stock ? ' (faible)' : '');
-    if (isStaff && team.length) t += ' · Chef : ' + team[0].qty;
+    if (isStaff && p.chef_stock > 0) return 'Disponible : ' + p.stock + ' (moi ' + p.own_stock + ' + chef ' + p.chef_stock + ')';
+    let t = (isStaff ? 'Mon stock : ' + (p.own_stock ?? p.stock) : (team.length ? 'Mon stock : ' : 'Stock : ') + p.stock) + (p.stock <= p.low_stock ? ' (faible)' : '');
+    if (!isStaff && p.shared) t += ' · partagé';
     if (!isStaff && team.length) t += ' · Équipe : ' + team.reduce((a, h) => a + h.qty, 0);
     return t;
   };
@@ -248,13 +250,7 @@ export function Products() {
 
       {!isStaff && (
         <Card collapsible title="Stock de l'équipe" icon="users" tone="violet">
-          <label className="switch-row">
-            <span className="grow">
-              <b>Montrer mon stock aux vendeurs</b>
-              <span className="muted small">Ils voient alors votre stock en plus du leur. Ils ne voient jamais celui des autres vendeurs.</span>
-            </span>
-            <input type="checkbox" className="switch" checked={!!(shop && shop.share_stock)} onChange={(e) => actions.updateShop({ share_stock: e.target.checked }).then(() => toast(e.target.checked ? 'Votre stock est visible par l\'équipe' : 'Votre stock est caché à l\'équipe')).catch((x) => toast(errMsg(x)))} />
-          </label>
+          <ShareStock />
           {!sellers.length ? (
             <Empty>Ajoutez des vendeurs (Réglages → Équipe) pour leur donner du stock.</Empty>
           ) : !finite.length ? (
@@ -322,7 +318,9 @@ function ImportProducts() {
     if (!file) return;
     setErr(''); setPlan(null); setErrors([]); setFileName(file.name);
     try {
-      const { rows, errors: errs } = parseProducts(await readTable(file));
+      setBusy(true);
+      const table = await readTable(file).finally(() => setBusy(false));
+      const { rows, errors: errs } = parseProducts(table);
       if (!rows.length) return setErr("Aucun produit trouvé. Le fichier doit avoir une colonne « Nom » (ou « Produit »), et si possible « Prix » et « Stock ».");
       setErrors(errs);
       setPlan(planImport(rows, products));
@@ -351,16 +349,16 @@ function ImportProducts() {
   }
   const fmtStock = (v) => (v == null ? 'illimité' : v);
   return (
-    <Card collapsible defaultOpen={false} title="Importer une liste (Excel)" icon="upload" tone="green">
+    <Card collapsible defaultOpen={false} title="Importer une liste (Excel, Word, PDF)" icon="upload" tone="green">
       <p className="muted small">
-        Ajoutez ou mettez à jour tous vos produits d'un coup avec un fichier Excel (.xlsx) ou CSV : une colonne <b>Produit</b>, une colonne <b>Prix</b> et une colonne <b>Stock</b>. Les produits qui existent déjà gardent leur fiche : seuls le prix et le stock sont mis à jour.
+        Ajoutez ou mettez à jour tous vos produits d'un coup avec un fichier <b>Excel, Word, PDF</b> ou CSV : un tableau avec les colonnes <b>Produit</b>, <b>Prix</b> et <b>Stock</b>, ou une liste « Produit – prix – stock » ligne par ligne. Les produits qui existent déjà gardent leur fiche : seuls le prix et le stock sont mis à jour.
       </p>
       <div className="grid2">
         <Button block icon="upload" onClick={() => inputRef.current && inputRef.current.click()}>Choisir le fichier</Button>
         <Button block icon="download" onClick={template}>{products.length ? 'Ma liste actuelle' : 'Modèle à remplir'}</Button>
       </div>
       <p className="muted small">Astuce : téléchargez « Ma liste actuelle », corrigez les stocks dans Excel, puis importez le fichier.</p>
-      <input ref={inputRef} type="file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={pick} />
+      <input ref={inputRef} type="file" accept=".xlsx,.csv,.txt,.docx,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={pick} />
       <ErrorText>{err}</ErrorText>
       {plan && (
         <div className="import-plan">
@@ -393,5 +391,67 @@ function ImportProducts() {
         </div>
       )}
     </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Partage du stock du chef avec l'équipe
+function ShareStock() {
+  const { shop, products, actions } = useShop();
+  const toast = useToast();
+  const finite = products.filter((p) => p.stock != null);
+  const initMode = shop && shop.share_stock ? 'all' : finite.some((p) => p.shared) ? 'some' : 'none';
+  const [mode, setMode] = useState(initMode);
+  const [sel, setSel] = useState(() => new Set(finite.filter((p) => p.shared && !(shop && shop.share_stock)).map((p) => p.id)));
+  const [search, setSearch] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const toggle = (id) => { const n = new Set(sel); if (n.has(id)) n.delete(id); else n.add(id); setSel(n); };
+  const shown = finite.filter((p) => !search.trim() || normText(p.name).includes(normText(search)));
+  async function save() {
+    setBusy(true); setErr('');
+    try {
+      const ids = mode === 'some' ? [...sel] : [];
+      await actions.setSharedStock(mode === 'all', ids);
+      toast(mode === 'all' ? 'Tout votre stock est partagé avec l\'équipe' : mode === 'some' ? plural(ids.length, 'produit partagé', 'produits partagés') + ' avec l\'équipe' : 'Votre stock n\'est plus partagé');
+    } catch (x) {
+      setErr(/could not find|set_shared_stock/i.test(String(x && x.message)) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(x));
+    }
+    setBusy(false);
+  }
+  const opt = (v, title, hint) => (
+    <label className={'tpl-opt' + (mode === v ? ' on' : '')}>
+      <input type="radio" name="share" checked={mode === v} onChange={() => setMode(v)} />
+      <span><b>{title}</b><span className="muted small">{hint}</span></span>
+    </label>
+  );
+  return (
+    <div className="share-stock">
+      <h4 className="sub">Partager mon stock avec les vendeurs</h4>
+      <p className="muted small">Un produit partagé est visible par vos vendeurs <b>et ils peuvent le vendre</b> : la vente est retirée d'abord de leur propre stock, puis du vôtre.</p>
+      {opt('none', 'Ne rien partager', 'Chaque vendeur vend seulement le stock que vous lui donnez.')}
+      {opt('all', 'Partager tout mon stock', 'Tous vos produits sont vendables par toute l\'équipe.')}
+      {opt('some', 'Choisir les produits', mode === 'some' ? sel.size + ' sélectionné(s)' : 'Seulement les produits que vous cochez.')}
+      {mode === 'some' && (
+        <div className="share-pick">
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un produit" aria-label="Rechercher un produit" />
+          <div className="row-btns">
+            <button type="button" className="link" onClick={() => setSel(new Set(finite.map((p) => p.id)))}>Tout cocher</button>
+            <button type="button" className="link" onClick={() => setSel(new Set())}>Tout décocher</button>
+          </div>
+          <div className="share-list">
+            {shown.map((p) => (
+              <label key={p.id} className="share-item">
+                <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} />
+                <span className="grow">{p.name}</span>
+                <span className="muted small">stock {p.stock}</span>
+              </label>
+            ))}
+            {!shown.length && <Empty>Aucun produit.</Empty>}
+          </div>
+        </div>
+      )}
+      <ErrorText>{err}</ErrorText>
+      <Button variant="primary" block icon="share" busy={busy} onClick={save}>Enregistrer le partage</Button>
+    </div>
   );
 }
