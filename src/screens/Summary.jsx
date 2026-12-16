@@ -130,7 +130,10 @@ export function Team({ open = true }) {
   const toast = useToast();
   const [err, setErr] = useState('');
   const [ask, setAsk] = useState(null); // { m, kind }
-  const members = staff.filter((m) => m.user_id || m.active);
+  // les comptes désactivés sont rangés à part (on peut encore les réactiver)
+  const members = staff.filter((m) => m.active && (m.user_id || m.active));
+  const disabled = staff.filter((m) => !m.active && m.user_id);
+  const [showOff, setShowOff] = useState(false);
 
   async function newPassword(m) {
     const pw = window.prompt('Nouveau mot de passe pour ' + m.name + ' (6 caractères minimum) :');
@@ -163,9 +166,9 @@ export function Team({ open = true }) {
       <ErrorText>{err}</ErrorText>
       <div className="list">
         {!members.length ? (
-          <Empty>Aucun collaborateur pour l'instant. Donnez-leur l'identifiant de l'entreprise : leurs demandes apparaîtront ci-dessus.</Empty>
+          <Empty>Aucun collaborateur actif pour l'instant. Donnez-leur l'identifiant de l'entreprise : leurs demandes apparaîtront ci-dessus.</Empty>
         ) : (
-          members.map((m) => (
+          [...members, ...(showOff ? disabled : [])].map((m) => (
             <div key={m.id}>
               <div className={'row wrap member' + (m.active ? '' : ' off')}>
                 <div className="grow">
@@ -198,6 +201,11 @@ export function Team({ open = true }) {
           ))
         )}
       </div>
+      {disabled.length > 0 && (
+        <button type="button" className="link muted" onClick={() => setShowOff(!showOff)}>
+          {showOff ? 'Masquer les comptes désactivés' : 'Comptes désactivés (' + disabled.length + ')'}
+        </button>
+      )}
     </Card>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PREMIUM_PRICE, PRO_PRICE, planInfo } from '../lib/plans.js';
 import { useGroupTemplates } from '../lib/groupMessages.js';
+import { normName as normText, parseNum, parseProducts, planImport, readTable } from '../lib/importProducts.js';
 import { sb } from '../lib/supabase.js';
 import { DAY, PAYMENTS, errMsg, fmtTime, fmt, fmtDate, fmtIso, normPhone, plural, prettyPhone, todayIso, waLink } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast } from '../components/ui.jsx';
@@ -80,6 +81,57 @@ function PlanAdmin({ shop }) {
         {info.active && <Button small variant="danger-ghost" busy={busy === plan.plan + 0} disabled={!!busy} onClick={() => set(plan.plan, 0)}>Arrêter</Button>}
       </div>
       <p className="muted small">Chaque appui ajoute des mois à l'abonnement en cours. Une confirmation s'affiche avant.</p>
+      <DaysAdmin shop={shop} plan={plan} setPlan={setPlan} />
+      <ErrorText>{err}</ErrorText>
+    </div>
+  );
+}
+
+// Ajouter ou retirer des jours (période d'essai ou abonnement), ou choisir la date de fin
+const isoDay = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function DaysAdmin({ shop, plan, setPlan }) {
+  const toast = useToast();
+  const [date, setDate] = useState(plan.plan_until || '');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const name = shop.shop_name || 'cette boutique';
+  const what = plan.plan === 'trial' ? "la période d'essai" : "l'abonnement " + (PLAN_NAMES[plan.plan] || '');
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+  function shifted(days) {
+    const until = plan.plan_until ? new Date(plan.plan_until + 'T12:00:00') : null;
+    const base = until && until >= yesterday ? until : yesterday; // terminé : on repart d'aujourd'hui
+    const d = new Date(base); d.setDate(d.getDate() + days);
+    return d < yesterday ? yesterday : d;
+  }
+  async function apply(until, key) {
+    const d = new Date(until + 'T12:00:00');
+    const left = Math.round((d - today) / 86400000) + 1;
+    const msg = left > 0
+      ? 'Mettre fin à ' + what + ' de ' + name + ' le ' + d.toLocaleDateString('fr-FR') + ' ?\n\n(' + left + (left > 1 ? ' jours restants' : ' jour restant') + ')'
+      : 'Terminer ' + what + ' de ' + name + " dès aujourd'hui ?";
+    if (!window.confirm(msg)) return;
+    setBusy(key); setErr('');
+    const { data, error } = await sb.rpc('admin_set_until', { p_shop: shop.shop_id, p_until: until });
+    setBusy('');
+    if (error) return setErr(/could not find|admin_set_until/i.test(error.message || '') ? 'Lancez la mise à jour SQL « ajuster les jours » dans Supabase.' : errMsg(error));
+    setPlan(data); setDate(data.plan_until || '');
+    toast(left > 0 ? 'Fin le ' + fmtIso(data.plan_until) : 'Terminé');
+  }
+  if (plan.plan !== 'trial' && !plan.plan_until) return null; // compte sans date de fin
+  const step = (days) => (
+    <Button small key={days} busy={busy === 'd' + days} disabled={!!busy} onClick={() => apply(isoDay(shifted(days)), 'd' + days)}>
+      {days > 0 ? '+' : '−'}{Math.abs(days)} j
+    </Button>
+  );
+  return (
+    <div className="days-admin">
+      <h4 className="sub">{plan.plan === 'trial' ? "Durée de l'essai" : "Durée de l'abonnement"}</h4>
+      <div className="days-row">{[-7, -1, 1, 7].map(step)}</div>
+      <div className="days-row">
+        <input type="date" value={date} min={isoDay(yesterday)} onChange={(e) => setDate(e.target.value)} aria-label="Date de fin" />
+        <Button small variant="primary" busy={busy === 'date'} disabled={!!busy || !date || date === plan.plan_until} onClick={() => apply(date, 'date')}>Fixer la fin</Button>
+      </div>
       <ErrorText>{err}</ErrorText>
     </div>
   );
@@ -205,35 +257,167 @@ function ShopStaff({ shop }) {
 
 // Produits de la boutique (l'admin ne voit jamais ses ventes ni ses clients)
 function ShopProducts({ shop }) {
+  const toast = useToast();
   const [list, setList] = useState(null);
   const [err, setErr] = useState('');
   const [q, setQ] = useState('');
-  useEffect(() => {
+  const [edit, setEdit] = useState(null); // produit en cours de modification, ou {} pour un nouveau
+  const [showArch, setShowArch] = useState(false);
+  const load = useCallback(() => {
     sb.rpc('admin_shop_products', { p_shop: shop.shop_id }).then(({ data, error }) => {
       if (error) setErr(/could not find/i.test(error.message || '') ? 'Lancez la mise à jour « équipe » dans Supabase pour voir les produits.' : errMsg(error));
       else setList(data || []);
     });
   }, [shop.shop_id]);
-  const shown = (list || []).filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  useEffect(() => { load(); }, [load]);
+  const active = (list || []).filter((p) => !p.archived);
+  const archived = (list || []).filter((p) => p.archived);
+  const shown = (showArch ? archived : active).filter((p) => !q.trim() || normText(p.name).includes(normText(q)));
+  async function toggleArchive(p) {
+    if (!p.archived && !window.confirm('Archiver « ' + p.name + ' » ? Il ne sera plus proposé à la vente (ses ventes passées restent).')) return;
+    const { error } = await sb.rpc('admin_archive_product', { p_shop: shop.shop_id, p_id: p.id, p_archived: !p.archived });
+    if (error) return setErr(errMsg(error));
+    toast(p.archived ? 'Produit remis en vente' : 'Produit archivé');
+    load();
+  }
   return (
-    <Card collapsible defaultOpen={false} title={'Produits' + (list ? ' (' + list.filter((p) => !p.archived).length + ')' : '')} icon="box" tone="violet">
+    <Card collapsible defaultOpen={false} title={'Produits' + (list ? ' (' + active.length + ')' : '')} icon="box" tone="violet">
+      <p className="muted small">À la demande de la boutique, vous pouvez corriger ses produits, en ajouter ou importer sa liste. Le stock modifié ici est celui du chef d'entreprise.</p>
       <ErrorText>{err}</ErrorText>
       {!list && !err && <div className="loading"><span className="spinner dark" /> Chargement…</div>}
-      {list && list.length > 8 && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un produit" />}
+      {list && (
+        <div className="grid2">
+          <Button block icon="plus" onClick={() => setEdit({})}>Ajouter un produit</Button>
+          <AdminImport shop={shop} list={list} onDone={load} />
+        </div>
+      )}
+      {edit && !edit.id && <AdminProductForm shop={shop} p={edit} onDone={(saved) => { setEdit(null); if (saved) load(); }} />}
+      {list && list.length > 8 && <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un produit" aria-label="Chercher un produit" />}
       {list && !list.length && <Empty>Aucun produit pour l'instant.</Empty>}
       <div className="list">
         {shown.map((p) => (
-          <div className={'row' + (p.archived ? ' muted' : '')} key={p.id}>
-            {p.photo ? <img className="thumb" src={p.photo} alt="" width="40" height="40" /> : <span className="thumb ph"><Icon name="box" size={18} /></span>}
-            <div className="grow">
-              <div className="b">{p.name}</div>
-              <div className="muted small">{p.archived ? 'Archivé' : p.stock == null ? 'Stock illimité' : p.stock <= 0 ? 'Rupture' : 'En stock'}</div>
+          <div key={p.id}>
+            <div className={'row' + (p.archived ? ' muted' : '')}>
+              {p.photo ? <img className="thumb" src={p.photo} alt="" width="40" height="40" /> : <span className="thumb ph"><Icon name="box" size={18} /></span>}
+              <div className="grow">
+                <div className="b">{p.name}</div>
+                <div className="muted small">{fmt(p.price)} · {p.archived ? 'Archivé' : p.stock == null ? 'Stock illimité' : p.stock <= 0 ? 'Rupture' : 'Stock du chef : ' + p.stock}</div>
+              </div>
+              {!p.archived && <button className="icon-btn" onClick={() => setEdit(edit && edit.id === p.id ? null : p)} aria-label={'Modifier ' + p.name} title="Modifier"><Icon name="edit" size={18} /></button>}
+              <button className={'icon-btn' + (p.archived ? '' : ' danger')} onClick={() => toggleArchive(p)} aria-label={(p.archived ? 'Remettre en vente ' : 'Archiver ') + p.name} title={p.archived ? 'Remettre en vente' : 'Archiver'}>
+                <Icon name={p.archived ? 'plus' : 'trash'} size={18} />
+              </button>
             </div>
-            <span className="b">{fmt(p.price)}</span>
+            {edit && edit.id === p.id && <AdminProductForm shop={shop} p={p} onDone={(saved) => { setEdit(null); if (saved) load(); }} />}
           </div>
         ))}
       </div>
+      {archived.length > 0 && (
+        <button type="button" className="link muted" onClick={() => setShowArch(!showArch)}>
+          {showArch ? 'Voir les produits en vente' : 'Produits archivés (' + archived.length + ')'}
+        </button>
+      )}
     </Card>
+  );
+}
+
+function AdminProductForm({ shop, p, onDone }) {
+  const toast = useToast();
+  const [name, setName] = useState(p.name || '');
+  const [price, setPrice] = useState(p.price != null ? String(p.price) : '');
+  const [stock, setStock] = useState(p.stock != null ? String(p.stock) : '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function save() {
+    setErr('');
+    const pr = parseNum(price);
+    const st = parseNum(stock);
+    if (!name.trim()) return setErr('Saisissez le nom du produit.');
+    if (pr == null || Number.isNaN(pr) || pr < 0) return setErr('Saisissez un prix valide.');
+    if (Number.isNaN(st) || (st != null && st < 0)) return setErr('Stock invalide (laissez vide pour un stock illimité).');
+    setBusy(true);
+    const { error } = await sb.rpc('admin_save_product', { p_shop: shop.shop_id, p_id: p.id || null, p_name: name.trim(), p_price: pr, p_stock: st, p_set_stock: true });
+    setBusy(false);
+    if (error) return setErr(/could not find|admin_save_product/i.test(error.message || '') ? 'Lancez la mise à jour SQL « produits Pro Max » dans Supabase.' : errMsg(error));
+    toast(p.id ? 'Produit modifié pour ' + (shop.shop_name || 'la boutique') : 'Produit ajouté à ' + (shop.shop_name || 'la boutique'));
+    onDone(true);
+  }
+  return (
+    <div className="tpl-edit">
+      <Field label="Nom"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></Field>
+      <div className="grid2">
+        <Field label="Prix (FCFA)"><input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Ex. 1500" /></Field>
+        <Field label="Stock du chef"><input inputMode="numeric" value={stock} onChange={(e) => setStock(e.target.value)} placeholder="Illimité" /></Field>
+      </div>
+      <ErrorText>{err}</ErrorText>
+      <div className="grid2">
+        <Button small variant="primary" busy={busy} onClick={save}>{p.id ? 'Enregistrer' : 'Ajouter'}</Button>
+        <Button small onClick={() => onDone(false)}>Annuler</Button>
+      </div>
+    </div>
+  );
+}
+
+// Importer une liste (Excel, Word, PDF, CSV) dans la boutique d'un adhérent
+function AdminImport({ shop, list, onDone }) {
+  const toast = useToast();
+  const ref = useRef(null);
+  const [plan, setPlan] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [prog, setProg] = useState(null);
+  const [err, setErr] = useState('');
+  async function pick(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setErr(''); setPlan(null); setBusy(true);
+    try {
+      const { rows } = parseProducts(await readTable(file));
+      if (!rows.length) setErr('Aucun produit trouvé dans ce fichier.');
+      else setPlan(planImport(rows, list));
+    } catch (x) {
+      setErr(x.message || 'Fichier illisible.');
+    }
+    setBusy(false);
+  }
+  async function run() {
+    const jobs = [...plan.add.map((r) => ({ id: null, name: r.name, price: r.price || 0, stock: r.stock, set: true })),
+      ...plan.update.map((u) => {
+        const cur = list.find((x) => x.id === u.id) || {};
+        return { id: u.id, name: cur.name || u.name, price: u.price != null ? u.price : cur.price, stock: u.stock != null ? u.stock : cur.stock, set: u.stock != null };
+      })];
+    setBusy(true); setErr('');
+    let done = 0;
+    for (const j of jobs) {
+      const { error } = await sb.rpc('admin_save_product', { p_shop: shop.shop_id, p_id: j.id, p_name: j.name, p_price: j.price, p_stock: j.stock, p_set_stock: j.set });
+      if (error) { setErr(j.name + ' : ' + errMsg(error)); break; }
+      done++; setProg([done, jobs.length]);
+    }
+    setBusy(false); setProg(null);
+    if (done) toast(plural(done, 'produit importé', 'produits importés') + ' pour ' + (shop.shop_name || 'la boutique'));
+    if (done === jobs.length) setPlan(null);
+    onDone();
+  }
+  return (
+    <>
+      <Button block icon="upload" busy={busy && !plan} onClick={() => ref.current && ref.current.click()}>Importer une liste</Button>
+      <input ref={ref} type="file" hidden accept=".xlsx,.csv,.txt,.docx,.pdf" onChange={pick} />
+      {(plan || err) && (
+        <div className="import-plan" style={{ gridColumn: '1 / -1' }}>
+          <ErrorText>{err}</ErrorText>
+          {plan && (
+            <>
+              <p className="small"><b>{plan.add.length}</b> nouveaux · <b>{plan.update.length}</b> mis à jour · {plan.same} inchangés</p>
+              {prog && <div className="progress-line"><span style={{ width: Math.round((prog[0] / prog[1]) * 100) + '%' }} /></div>}
+              {plan.add.length + plan.update.length > 0
+                ? <Button variant="primary" block busy={busy} onClick={run}>Importer dans {shop.shop_name || 'la boutique'}</Button>
+                : <p className="center ok-text">Tout est déjà à jour ✓</p>}
+              {!busy && <button type="button" className="link muted" onClick={() => setPlan(null)}>Annuler</button>}
+            </>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 

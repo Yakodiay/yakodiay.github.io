@@ -774,7 +774,7 @@ export function Clients({ openReceipt, goSell, intent }) {
   const [team, setTeam] = useState([]);
   useEffect(() => {
     if (!isOwner || !sb) return;
-    sb.rpc('team_client_counts').then(({ data, error }) => { if (!error) setTeam(data || []); });
+    sb.rpc('team_client_counts').then(({ data, error }) => { if (!error) setTeam((data || []).filter((t) => t.active !== false)); });
   }, [isOwner, customers.length]);
   const open = (id) => { setSelected(id); window.scrollTo(0, 0); };
 
@@ -798,7 +798,7 @@ export function Clients({ openReceipt, goSell, intent }) {
               <p className="muted small">Chaque vendeur gère ses propres clients. Vous voyez ici leur nombre ; leurs fiches restent privées.</p>
               {team.map((t) => (
                 <div className="row" key={t.staff_id}>
-                  <span className="grow">{t.name}{t.active === false ? <span className="muted"> · désactivé</span> : null}</span>
+                  <span className="grow">{t.name}</span>
                   <b>{plural(Number(t.clients || 0), 'client', 'clients')}</b>
                 </div>
               ))}
