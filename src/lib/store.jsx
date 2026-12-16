@@ -55,8 +55,13 @@ async function loadProducts(me) {
     const list = by[p.id] || [];
     const unlimited = list.some((r) => r.unlimited);
     const own = list.find((r) => (r.staff_id || null) === mine && !r.unlimited);
+    const chef = list.find((r) => !r.staff_id && !r.unlimited);
+    const shared = !!(chef && chef.shared);
     const holders = unlimited ? [] : list.filter((r) => !r.unlimited).map((r) => ({ staff_id: r.staff_id || null, name: r.holder, qty: r.qty }));
-    return { ...p, stock: unlimited ? null : own ? own.qty : 0, holders };
+    // vendeur : il peut vendre son stock + le stock que le chef partage
+    const ownQty = own ? own.qty : 0;
+    const chefQty = mine && shared ? Math.max(0, chef.qty) : 0;
+    return { ...p, stock: unlimited ? null : ownQty + chefQty, own_stock: ownQty, chef_stock: chefQty, shared, holders };
   });
 }
 
@@ -347,6 +352,11 @@ export function ShopProvider({ user, children }) {
           await reload();
         }
         return done;
+      },
+      async setSharedStock(all, ids) {
+        const r = await q(sb.rpc('set_shared_stock', { p_all: !!all, p_products: all ? [] : ids }));
+        await reload();
+        return r;
       },
       transferStock: (productId, staffId, qty) =>
         after(() => q(sb.rpc('transfer_stock', { p_product_id: productId, p_staff_id: staffId, p_qty: qty }))),

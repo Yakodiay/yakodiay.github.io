@@ -118,15 +118,143 @@ function readCsv(text) {
   return rows;
 }
 
-/** Lit un fichier .xlsx, .csv ou .txt et renvoie ses lignes (tableaux de textes). */
+// Une ligne de texte libre (Word, PDF) : « Savon karité   1 500 F   20 » ou « Savon karité : 1500 F, stock 20 »
+const NUM = String.raw`(?:\d{1,3}(?:[\s\u00a0\u202f.]\d{3})+|\d+)`;
+const LINE_RE = new RegExp(String.raw`^(.+?)\s*[:–-]?\s+(` + NUM + String.raw`)\s*(?:f\b|fcfa\b|cfa\b|francs?\b)?\s*(?:[,;/|–-]\s*)?(?:(?:stock|qt[ée]|quantit[ée]|x)\s*:?\s*)?(` + NUM + String.raw`|\?)?\s*(?:pi[eè]ces?|unit[ée]s?|pcs?)?\s*$`, 'i');
+export function lineToCells(text) {
+  const t = String(text || '').trim();
+  if (!t) return [];
+  const parts = t.split(/\t+|\s{2,}|\s\|\s/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length > 1) return parts;
+  const m = t.match(LINE_RE);
+  return m ? [m[1].trim(), m[2].trim(), (m[3] || '').trim()] : [t];
+}
+
+async function readDocx(buf) {
+  const get = await unzip(buf);
+  const x = await get('word/document.xml');
+  if (!x) throw new Error('Document Word illisible.');
+  const doc = new DOMParser().parseFromString(x, 'application/xml');
+  const text = (node) => {
+    let out = '';
+    for (const el of node.getElementsByTagName('*')) {
+      if (el.nodeName === 'w:t') out += el.textContent;
+      else if (el.nodeName === 'w:tab') out += '\t';
+      else if ((el.nodeName === 'w:p' || el.nodeName === 'w:br') && out && !/\s$/.test(out)) out += ' ';
+    }
+    return out.replace(/ {2,}/g, '  ').trim();
+  };
+  const rows = [];
+  for (const tr of doc.getElementsByTagName('w:tr')) {
+    rows.push([...tr.childNodes].filter((c) => c.nodeName === 'w:tc').map(text));
+  }
+  // les paragraphes hors tableau (listes écrites ligne par ligne)
+  for (const p of doc.getElementsByTagName('w:p')) {
+    let inTable = false;
+    for (let n = p.parentNode; n; n = n.parentNode) if (n.nodeName === 'w:tbl') { inTable = true; break; }
+    if (!inTable) {
+      const cells = lineToCells(text(p));
+      if (cells.length) rows.push(cells);
+    }
+  }
+  return rows;
+}
+
+// PDF : lecture du texte avec pdf.js (chargé seulement quand on importe un PDF)
+let pdfjsPromise = null;
+function loadPdfjs() {
+  if (!pdfjsPromise) {
+    const base = new URL('pdfjs/', document.baseURI).href;
+    pdfjsPromise = import(/* @vite-ignore */ base + 'pdf.min.mjs').then((m) => {
+      m.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
+      return m;
+    });
+    pdfjsPromise.catch(() => { pdfjsPromise = null; });
+  }
+  return pdfjsPromise;
+}
+
+async function readPdf(buf) {
+  let pdfjs;
+  try { pdfjs = await loadPdfjs(); } catch { throw new Error('Lecture des PDF impossible : vérifiez votre connexion internet et réessayez.'); }
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+  const lines = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n);
+    const tc = await page.getTextContent();
+    const items = tc.items
+      .filter((i) => i.str && i.str.trim())
+      .map((i) => ({ x: i.transform[4], y: i.transform[5], w: i.width || 0, h: Math.abs(i.transform[3]) || i.height || 10, s: i.str }))
+      .sort((a, b) => b.y - a.y || a.x - b.x);
+    const pageLines = [];
+    for (const it of items) {
+      const l = pageLines.find((L) => Math.abs(L.y - it.y) < Math.max(2, it.h * 0.45));
+      if (l) l.items.push(it); else pageLines.push({ y: it.y, items: [it] });
+    }
+    pageLines.sort((a, b) => b.y - a.y);
+    for (const L of pageLines) {
+      L.items.sort((a, b) => a.x - b.x);
+      const cells = [];
+      for (const it of L.items) {
+        const c = cells[cells.length - 1];
+        const gap = c ? it.x - c.x1 : Infinity;
+        if (c && gap < it.h * 0.45) { c.s += (gap > it.h * 0.12 && !/\s$/.test(c.s) ? ' ' : '') + it.s; c.x1 = Math.max(c.x1, it.x + it.w); }
+        else cells.push({ x0: it.x, x1: it.x + it.w, s: it.s });
+      }
+      cells.forEach((c) => { c.s = c.s.replace(/\s+/g, ' ').trim(); });
+      lines.push(cells.filter((c) => c.s));
+    }
+  }
+  // en-tête : on range chaque texte dans la colonne de l'en-tête qui lui correspond
+  const hi = lines.findIndex((l) => l.some((c) => isHead(c.s, HEAD.name)) && l.length >= 2);
+  if (hi < 0) return lines.map((l) => (l.length === 1 ? lineToCells(l[0].s) : l.map((c) => c.s)));
+  const head = lines[hi];
+  const out = [head.map((c) => c.s)];
+  const nameCol = head.findIndex((c) => isHead(c.s, HEAD.name));
+  for (const l of lines.slice(hi + 1)) {
+    if (l.some((c) => isHead(c.s, HEAD.name)) && l.some((c) => isHead(c.s, HEAD.price) || isHead(c.s, HEAD.stock))) continue; // en-tête répété
+    const row = head.map(() => '');
+    const priceCol = head.findIndex((h) => isHead(h.s, HEAD.price));
+    let last = -1;
+    l.forEach((c, k) => {
+      let best = -1;
+      if (k === 0 && c.x0 <= head[nameCol].x1) best = nameCol;
+      else if (priceCol > last && (/\d\s*(f|fcfa|cfa)\b/i.test(c.s) || /^[—–-]$/.test(c.s.trim()))) best = priceCol;
+      else {
+        let score = -Infinity;
+        head.forEach((h, j) => {
+          if (j <= last) return; // les colonnes se suivent de gauche à droite
+          const overlap = Math.min(c.x1, h.x1) - Math.max(c.x0, h.x0);
+          // alignement à gauche, centré ou à droite : on garde le plus proche
+          const dist = -Math.min(Math.abs((c.x0 + c.x1) / 2 - (h.x0 + h.x1) / 2), Math.abs(c.x1 - h.x1), Math.abs(c.x0 - h.x0));
+          const sc = overlap > 0 ? 10000 + overlap : dist;
+          if (sc > score) { score = sc; best = j; }
+        });
+        if (best < 0) best = head.length - 1;
+      }
+      row[best] = row[best] ? row[best] + ' ' + c.s : c.s;
+      last = Math.max(last, best);
+    });
+    out.push(row);
+  }
+  return out;
+}
+
+/** Lit un fichier Excel (.xlsx), CSV, Word (.docx) ou PDF et renvoie ses lignes (tableaux de textes). */
 export async function readTable(file) {
   const name = (file.name || '').toLowerCase();
-  if (name.endsWith('.xls')) throw new Error('Ancien format Excel (.xls) : enregistrez le fichier en .xlsx ou en CSV.');
-  if (name.endsWith('.pdf')) throw new Error('Les PDF ne peuvent pas être lus ici : utilisez un fichier Excel (.xlsx) ou CSV.');
+  if (name.endsWith('.xls')) throw new Error('Ancien format Excel (.xls) : enregistrez le fichier en .xlsx.');
+  if (name.endsWith('.doc')) throw new Error('Ancien format Word (.doc) : enregistrez le document en .docx ou en PDF.');
   const buf = await file.arrayBuffer();
-  const u8 = new Uint8Array(buf.slice(0, 2));
-  if (u8[0] === 0x50 && u8[1] === 0x4b) return readXlsx(buf);
-  return readCsv(dec.decode(buf));
+  const head = new Uint8Array(buf.slice(0, 5));
+  const sig = String.fromCharCode(...head);
+  if (sig === '%PDF-' || name.endsWith('.pdf')) return readPdf(buf);
+  if (head[0] === 0x50 && head[1] === 0x4b) {
+    const get = await unzip(buf);
+    if (await get('word/document.xml')) return readDocx(buf);
+    return readXlsx(buf);
+  }
+  return readCsv(dec.decode(buf)).map((r) => (r.length === 1 ? lineToCells(r[0]) : r));
 }
 
 export const normName = (s) =>
