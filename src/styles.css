@@ -1179,3 +1179,6 @@ input.switch:checked::after { transform: translateX(20px); }
 .days-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
 .days-row .btn { flex: 1 1 0; min-width: 60px; }
 .days-row input[type=date] { flex: 1 1 150px; }
+
+/* Corbeille */
+.trash .row .btn { flex: none; }
