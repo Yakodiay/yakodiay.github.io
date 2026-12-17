@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PREMIUM_PRICE, PRO_PRICE, planInfo } from '../lib/plans.js';
 import { useGroupTemplates } from '../lib/groupMessages.js';
+import { TrashList } from '../components/Trash.jsx';
 import { normName as normText, parseNum, parseProducts, planImport, readTable } from '../lib/importProducts.js';
 import { sb } from '../lib/supabase.js';
 import { DAY, PAYMENTS, errMsg, fmtTime, fmt, fmtDate, fmtIso, normPhone, plural, prettyPhone, todayIso, waLink } from '../lib/format.js';
@@ -443,7 +444,7 @@ function DeleteShop({ shop, onDeleted }) {
       ) : (
         <div className="delete-shop">
           <p><b>Supprimer « {name} » ?</b></p>
-          <p className="muted small">Son compte et toutes ses données (produits, ventes, clients, prospects, équipe) seront effacés définitivement. Cette action ne peut pas être annulée.</p>
+          <p className="muted small">La boutique et ses collaborateurs ne pourront plus se connecter. Elle va dans la <b>corbeille Pro Max</b> pendant 30 jours : vous pouvez la restaurer avec toutes ses données. Après 30 jours, elle est effacée définitivement.</p>
           <Field label="Pour confirmer, écrivez SUPPRIMER">
             <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="SUPPRIMER" autoCapitalize="characters" />
           </Field>
@@ -482,7 +483,7 @@ function Shops() {
     return (rows || []).filter((s) => !t || (s.shop_name + ' ' + s.shop_email + ' ' + s.shop_phone).toLowerCase().includes(t));
   }, [rows, q]);
 
-  if (open) return <ShopDetail shop={open} onBack={() => { setOpen(null); load(); }} onDeleted={(n) => { toast('Boutique « ' + n + ' » supprimée'); setOpen(null); load(); }} />;
+  if (open) return <ShopDetail shop={open} onBack={() => { setOpen(null); load(); }} onDeleted={(n) => { toast('Boutique « ' + n + ' » mise à la corbeille (30 jours pour la restaurer)'); setOpen(null); load(); }} />;
   if (!rows) return <Card>{err ? <ErrorText>{err}</ErrorText> : <div className="loading"><span className="spinner dark" /> Chargement…</div>}</Card>;
 
   const week = rows.filter((s) => activity(s).label === 'Active').length;
@@ -524,6 +525,9 @@ function Shops() {
             </div>
           );
         })}
+      </Card>
+      <Card collapsible defaultOpen={false} title="Corbeille" icon="trash" tone="gray">
+        <TrashList rpc="admin_trash" onRestored={load} />
       </Card>
       <p className="muted small">
         Touchez une boutique pour voir son activité en détail. Les fiches clients des boutiques (noms, numéros) restent privées.
@@ -576,7 +580,7 @@ function Leads() {
     load();
   }
   async function del() {
-    if (!window.confirm('Supprimer ' + f.name + ' ?')) return;
+    if (!window.confirm('Supprimer ' + f.name + ' ?\n\nIl reste 30 jours dans la corbeille (Boutiques > Corbeille).')) return;
     const { error } = await sb.from('admin_leads').delete().eq('id', f.id);
     if (error) return setErr(errMsg(error));
     setF(null);
@@ -772,7 +776,7 @@ function GroupTemplateRow({ t, onDone }) {
     onDone();
   }
   async function del() {
-    if (!window.confirm('Supprimer ce message proposé ? Les boutiques qui l\'avaient choisi passeront au premier message proposé.')) return;
+    if (!window.confirm('Supprimer ce message proposé ? Les boutiques qui l\'avaient choisi passeront au premier message proposé.\n\nIl reste 30 jours dans la corbeille.')) return;
     const { error } = await sb.from('group_templates').delete().eq('id', t.id);
     if (error) return setErr(errMsg(error));
     toast('Message supprimé');
@@ -1049,7 +1053,7 @@ function AdminFollowUp() {
     load();
   }
   async function remove(n) {
-    if (!window.confirm('Supprimer « ' + n.title + ' » du suivi ?')) return;
+    if (!window.confirm('Supprimer « ' + n.title + ' » du suivi ?\n\nElle reste 30 jours dans la corbeille.')) return;
     await sb.from('admin_notes').delete().eq('id', n.id);
     load();
   }

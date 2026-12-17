@@ -236,7 +236,7 @@ function ClientDetail({ client, onBack, openReceipt }) {
   }
 
   async function delClient() {
-    if (!window.confirm('Supprimer la fiche de ' + client.name + ' ?\n\nSes ventes restent dans l\'historique, mais sa fiche, ses notes et sa note vocale seront effacées.')) return;
+    if (!window.confirm('Supprimer la fiche de ' + client.name + ' ?\n\nSes ventes restent dans l\'historique. La fiche va dans la corbeille : vous pourrez la restaurer pendant 30 jours (Réglages > Corbeille).')) return;
     try {
       await actions.deleteCustomer(client.id);
       toast('Fiche client supprimée');
@@ -587,7 +587,7 @@ function ProspectDetail({ p, onBack, goSell }) {
     setBusy(false);
   }
   async function del() {
-    if (!window.confirm('Supprimer ' + p.name + ' des prospects ?')) return;
+    if (!window.confirm('Supprimer ' + p.name + ' des prospects ?\n\nVous pourrez le restaurer pendant 30 jours depuis Réglages > Corbeille.')) return;
     try {
       await actions.deleteProspect(p.id);
       toast('Prospect supprimé');

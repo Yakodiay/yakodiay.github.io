@@ -114,7 +114,7 @@ export function Products() {
     setBusy(false);
   }
   async function del(p) {
-    if (!window.confirm('Supprimer « ' + p.name + ' » du catalogue ? L\'historique des ventes est conservé.')) return;
+    if (!window.confirm('Supprimer « ' + p.name + ' » du catalogue ? L\'historique des ventes est conservé.\n\nVous pourrez le restaurer pendant 30 jours depuis Réglages > Corbeille.')) return;
     try {
       await actions.deleteProduct(p.id);
       if (editing && editing.id === p.id) reset();

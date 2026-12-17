@@ -5,6 +5,7 @@ import { DEFAULT_MESSAGES, errMsg, fmt, fmtIso, fmtTime, messageTemplate, plural
 import { exportProducts, exportSales } from '../lib/exports.js';
 import { saveContacts } from '../lib/contacts.js';
 import { GROUP_FALLBACK, useGroupTemplates } from '../lib/groupMessages.js';
+import { TrashList } from '../components/Trash.jsx';
 import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
@@ -473,6 +474,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
     help: { title: 'Aide et confidentialité', icon: 'shield', color: 'indigo' },
     team: { title: 'Équipe et collaborateurs', icon: 'users', color: 'violet' },
     avis: { title: 'Votre avis sur Yaltris', icon: 'star', color: 'pink' },
+    trash: { title: 'Corbeille', icon: 'trash', color: 'gray' },
   };
   const Row = ({ id, value, children }) => (
     <button type="button" className="set-row" onClick={() => setPage(id)}>
@@ -546,6 +548,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
             </>
           )}
           {page === 'lang' && <LangPicker />}
+          {page === 'trash' && <TrashList onRestored={() => actions.reload && actions.reload()} />}
           {page === 'data' && (
             <>
               <h4 className="sub">Contacts des clients</h4>
@@ -646,6 +649,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
       <div className="set-group">
         <Row id="lang" value={langInfo().label} />
         {!isStaff && <Row id="data" />}
+        <Row id="trash" />
       </div>
       <div className="set-group">
         <Row id="avis" value={unread ? unread + ' nouveau' + (unread > 1 ? 'x' : '') : null}>Votre avis sur Yaltris</Row>

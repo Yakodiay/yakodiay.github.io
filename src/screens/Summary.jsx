@@ -131,8 +131,8 @@ export function Team({ open = true }) {
   const [err, setErr] = useState('');
   const [ask, setAsk] = useState(null); // { m, kind }
   // les comptes désactivés sont rangés à part (on peut encore les réactiver)
-  const members = staff.filter((m) => m.active && (m.user_id || m.active));
-  const disabled = staff.filter((m) => !m.active && m.user_id);
+  const members = staff.filter((m) => m.active && !m.removed_at);
+  const disabled = staff.filter((m) => !m.active && m.user_id && !m.removed_at);
   const [showOff, setShowOff] = useState(false);
 
   async function newPassword(m) {
@@ -154,7 +154,7 @@ export function Team({ open = true }) {
       toast('Compte de ' + m.name + ' réactivé');
     } else {
       await actions.removeStaff(m.id);
-      toast(m.name + ' retiré de l\'équipe');
+      toast(m.name + ' retiré de l\'équipe (restaurable 30 jours dans Réglages > Corbeille)');
     }
     setAsk(null);
   }
@@ -190,7 +190,7 @@ export function Team({ open = true }) {
               {ask && ask.m.id === m.id && (
                 <PasswordConfirm
                   title={ask.kind === 'off' ? 'Désactiver le compte de ' + m.name + ' ? Il ne pourra plus se connecter (ses ventes restent).'
-                    : ask.kind === 'on' ? 'Réactiver le compte de ' + m.name + ' ?' : 'Retirer ' + m.name + " de l'équipe ?"}
+                    : ask.kind === 'on' ? 'Réactiver le compte de ' + m.name + ' ?' : 'Retirer ' + m.name + " de l'équipe ? (restaurable 30 jours dans Réglages > Corbeille)"}
                   label={ask.kind === 'off' ? 'Désactiver' : ask.kind === 'on' ? 'Réactiver' : 'Retirer'}
                   danger={ask.kind !== 'on'}
                   onConfirm={() => run(m, ask.kind)}
