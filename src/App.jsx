@@ -1,5 +1,5 @@
 import { Component, useEffect, useState } from 'react';
-import { sb } from './lib/supabase.js';
+import { sb, SESSION_LOST } from './lib/supabase.js';
 import { ShopProvider } from './lib/store.jsx';
 import { ToastProvider, useToast } from './components/ui.jsx';
 import { Login, NewPasswordSheet } from './screens/Login.jsx';
@@ -64,9 +64,17 @@ function ShopApp() {
     const stuck = setTimeout(() => setSession((s0) => (s0 === undefined ? null : s0)), 12000);
     const { data } = sb.auth.onAuthStateChange((event, s) => {
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+      try { localStorage.setItem('yak-logged-in', s ? '1' : '0'); } catch { /* ignoré */ }
       setSession(s || null);
     });
-    return () => { clearTimeout(stuck); data.subscription.unsubscribe(); };
+    // connexion perdue en cours de route : retour à l'écran de connexion avec un message
+    const lost = () => {
+      try { sessionStorage.setItem('yak-session-lost', '1'); localStorage.setItem('yak-logged-in', '0'); } catch { /* ignoré */ }
+      sb.auth.signOut({ scope: 'local' }).catch(() => {});
+      setSession(null);
+    };
+    window.addEventListener(SESSION_LOST, lost);
+    return () => { clearTimeout(stuck); data.subscription.unsubscribe(); window.removeEventListener(SESSION_LOST, lost); };
   }, []);
 
   if (session === undefined) return <div className="splash"><img src="./icon.svg" alt="" width="64" height="64" /></div>;
