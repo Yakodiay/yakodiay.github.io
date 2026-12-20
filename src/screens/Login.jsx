@@ -226,6 +226,7 @@ export function Login() {
   const [pwd, setPwd] = useState('');
   const [err, setErr] = useState(configured ? '' : 'Application non configurée : renseignez la clé Supabase dans src/config.js.');
   const [ok, setOk] = useState('');
+  const [lostMsg] = useState(() => { try { const v = sessionStorage.getItem('yak-session-lost'); sessionStorage.removeItem('yak-session-lost'); return !!v; } catch { return false; } });
   const [busy, setBusy] = useState(false);
   const [accept, setAccept] = useState(false);
   const signup = mode === 'signup';
@@ -311,6 +312,7 @@ export function Login() {
           </label>
         )}
         <ErrorText>{err}</ErrorText>
+        {lostMsg && !ok && <div className="okmsg">Votre connexion a été interrompue. Reconnectez-vous avec votre email et votre mot de passe. Astuce : ouvrez Yaltris depuis Safari ou Chrome (ou l'icône sur votre écran d'accueil), pas depuis un lien dans Gmail.</div>}
         {ok && <div className="okmsg">{ok}</div>}
         <Button variant="primary" block icon={signup ? 'userplus' : 'login'} busy={busy} type="submit">{signup ? 'Créer mon compte' : 'Se connecter'}</Button>
         <button type="button" className="link" onClick={() => { setMode(signup ? 'login' : 'signup'); setErr(''); setOk(''); }}>
