@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { errMsg, fmt, fmtDate, fmtTime, imageToDataUrl, plural } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Thumb, useToast } from '../components/ui.jsx';
@@ -37,8 +37,13 @@ export function Products() {
   const stockLine = (p) => {
     if (p.stock == null) return 'Stock illimité';
     const team = (p.holders || []).filter((h) => (isStaff ? !h.staff_id : h.staff_id));
-    if (isStaff && p.chef_stock > 0) return 'Disponible : ' + p.stock + ' (moi ' + p.own_stock + ' + chef ' + p.chef_stock + ')';
-    let t = (isStaff ? 'Mon stock : ' + (p.own_stock ?? p.stock) : (team.length ? 'Mon stock : ' : 'Stock : ') + p.stock) + (p.stock <= p.low_stock ? ' (faible)' : '');
+    if (isStaff && (p.chef_stock > 0 || p.team_stock > 0)) {
+      return 'Disponible : ' + p.stock + ' (moi ' + p.own_stock + (p.chef_stock > 0 ? ' + chef ' + p.chef_stock : '')
+        + (p.team_stock > 0 ? ' + ' + (p.team_from || []).join(', ') + ' ' + p.team_stock : '') + ')';
+    }
+    const ownQ = p.own_stock ?? p.stock;
+    let t = (isStaff ? 'Mon stock : ' + ownQ : (team.length ? 'Mon stock : ' : 'Stock : ') + ownQ) + (p.stock <= p.low_stock ? ' (faible)' : '');
+    if (!isStaff && p.team_stock > 0) t += ' · + ' + p.team_stock + ' partagé par ' + (p.team_from || []).join(', ');
     if (!isStaff && p.shared) t += ' · partagé';
     if (!isStaff && team.length) t += ' · Équipe : ' + team.reduce((a, h) => a + h.qty, 0);
     return t;
@@ -62,7 +67,7 @@ export function Products() {
   }
   function edit(p) {
     setEditing(p);
-    setF({ name: p.name, price: String(p.price), barcode: p.barcode || '', stock: p.stock == null ? '' : String(p.stock), photo: p.photo || '' });
+    setF({ name: p.name, price: String(p.price), barcode: p.barcode || '', stock: p.stock == null ? '' : String(p.own_stock ?? p.stock), photo: p.photo || '' });
     setErr('');
     window.scrollTo(0, 0);
   }
@@ -101,7 +106,7 @@ export function Products() {
     try {
       const data = { name, price, barcode, stock, photo: f.photo };
       if (editing) {
-        await actions.updateProduct(editing.id, data, stock !== editing.stock);
+        await actions.updateProduct(editing.id, data, stock !== (editing.stock == null ? null : (editing.own_stock ?? editing.stock)));
         toast('Produit modifié');
       } else {
         await actions.addProduct(data);
@@ -245,6 +250,12 @@ export function Products() {
           </Field>
           <ErrorText>{restockErr}</ErrorText>
           <Button block icon="plus" onClick={restock}>Ajouter au stock</Button>
+        </Card>
+      )}
+
+      {isStaff && (
+        <Card collapsible defaultOpen={false} title="Partager mon stock" icon="share" tone="violet">
+          <ShareMyStock />
         </Card>
       )}
 
@@ -447,6 +458,98 @@ function ShareStock() {
               </label>
             ))}
             {!shown.length && <Empty>Aucun produit.</Empty>}
+          </div>
+        </div>
+      )}
+      <ErrorText>{err}</ErrorText>
+      <Button variant="primary" block icon="share" busy={busy} onClick={save}>Enregistrer le partage</Button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Un collaborateur partage son stock
+function ShareMyStock() {
+  const { products, staff, me, actions } = useShop();
+  const toast = useToast();
+  const mine = products.filter((p) => p.stock != null && p.own_stock > 0);
+  const others = staff.filter((m) => m.active && !m.removed_at && m.user_id && m.id !== (me && me.staffId));
+  const [loaded, setLoaded] = useState(false);
+  const [mode, setMode] = useState('none');
+  const [chef, setChef] = useState(false);
+  const [to, setTo] = useState(() => new Set());
+  const [sel, setSel] = useState(() => new Set());
+  const [search, setSearch] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    actions.myStockShare().then((v) => {
+      if (v) {
+        setChef(!!v.chef);
+        setTo(new Set(v.to || []));
+        setSel(new Set(v.products || []));
+        setMode(v.all ? 'all' : (v.products || []).length ? 'some' : 'none');
+      }
+      setLoaded(true);
+    }).catch(() => setLoaded(true));
+  }, [actions]);
+  const flip = (set, setter, id) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); setter(n); };
+  const shown = mine.filter((p) => !search.trim() || normText(p.name).includes(normText(search)));
+  async function save() {
+    setErr('');
+    if (mode !== 'none' && !chef && !to.size) return setErr('Choisissez avec qui partager.');
+    if (mode === 'some' && !sel.size) return setErr('Cochez au moins un produit.');
+    setBusy(true);
+    try {
+      const off = mode === 'none';
+      await actions.setMyStockShare({ all: mode === 'all', products: off ? [] : [...sel], chef: off ? false : chef, to: off ? [] : [...to] });
+      toast(off ? 'Votre stock n\'est plus partagé' : 'Partage enregistré ✓');
+    } catch (x) {
+      setErr(/could not find|set_my_stock_share/i.test(String(x && x.message)) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(x));
+    }
+    setBusy(false);
+  }
+  if (!loaded) return <p className="muted small">Chargement…</p>;
+  const opt = (v, title, hint) => (
+    <label className={'tpl-opt' + (mode === v ? ' on' : '')}>
+      <input type="radio" name="myshare" checked={mode === v} onChange={() => setMode(v)} />
+      <span><b>{title}</b><span className="muted small">{hint}</span></span>
+    </label>
+  );
+  return (
+    <div className="share-stock">
+      <p className="muted small">Les personnes choisies voient votre stock <b>et peuvent le vendre</b>. Vous vendez ensemble sur le même stock.</p>
+      {opt('none', 'Ne rien partager', 'Vous seul vendez votre stock.')}
+      {opt('all', 'Partager tout mon stock', 'Tous vos produits.')}
+      {opt('some', 'Choisir les produits', mode === 'some' ? sel.size + ' sélectionné(s)' : 'Seulement les produits que vous cochez.')}
+      {mode !== 'none' && (
+        <>
+          <h4 className="sub">Avec qui ?</h4>
+          <div className="share-list">
+            <label className="share-item">
+              <input type="checkbox" checked={chef} onChange={() => setChef(!chef)} />
+              <span className="grow">Chef d'entreprise</span>
+            </label>
+            {others.map((m) => (
+              <label key={m.id} className="share-item">
+                <input type="checkbox" checked={to.has(m.id)} onChange={() => flip(to, setTo, m.id)} />
+                <span className="grow" data-notr>{m.name}</span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+      {mode === 'some' && (
+        <div className="share-pick">
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un produit" aria-label="Rechercher un produit" />
+          <div className="share-list">
+            {shown.map((p) => (
+              <label key={p.id} className="share-item">
+                <input type="checkbox" checked={sel.has(p.id)} onChange={() => flip(sel, setSel, p.id)} />
+                <span className="grow">{p.name}</span>
+                <span className="muted small">mon stock {p.own_stock}</span>
+              </label>
+            ))}
+            {!shown.length && <Empty>Aucun produit dans votre stock.</Empty>}
           </div>
         </div>
       )}

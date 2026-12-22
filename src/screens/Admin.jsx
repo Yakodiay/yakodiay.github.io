@@ -9,6 +9,7 @@ import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast 
 import { Bubbles } from '../components/FeedbackChat.jsx';
 import { notify } from '../lib/notify.js';
 import { useBackLayer } from '../lib/backstack.js';
+import { isTelEmail, showLogin, telNorm } from '../lib/phone.js';
 
 const LEAD_STATUS = [
   { id: 'a_contacter', label: 'À contacter', tone: 'neutral' },
@@ -160,7 +161,7 @@ function ShopDetail({ shop, onBack, onDeleted }) {
         <div className="detail-head">
           <div>
             <strong>{shop.shop_name || 'Sans nom'}</strong>
-            <div className="muted small">{shop.shop_email}</div>
+            <div className="muted small">{showLogin(shop.shop_email)}</div>
             <div className="muted small">{[shop.shop_phone && prettyPhone(shop.shop_phone), shop.shop_address].filter(Boolean).join(' · ')}</div>
           </div>
           <Pill tone={a.tone}>{a.label}</Pill>
@@ -169,7 +170,7 @@ function ShopDetail({ shop, onBack, onDeleted }) {
         <p className="muted small">
           Inscrite le {fmtDate(shop.signed_up_at)}
           {shop.last_login_at ? ' · dernière connexion le ' + fmtDate(shop.last_login_at) + ' à ' + fmtTime(shop.last_login_at) : ' · jamais connectée'}
-          {d && d.shop && !d.shop.confirmed ? ' · email non confirmé' : ''}
+          {d && d.shop && !d.shop.confirmed && !isTelEmail(shop.shop_email) ? ' · email non confirmé' : ''}
         </p>
         <div className="icon-actions">
           {shop.shop_phone && (
@@ -179,7 +180,10 @@ function ShopDetail({ shop, onBack, onDeleted }) {
             </a>
           )}
           {shop.shop_phone && <a className="btn small" href={'tel:+' + normPhone(shop.shop_phone)}><Icon name="phone" size={16} /> Appeler</a>}
-          <a className="btn small" href={'mailto:' + shop.shop_email}><Icon name="mail" size={16} /> Email</a>
+          {isTelEmail(shop.shop_email)
+            ? <a className="btn small" href={'tel:+' + telNorm(shop.shop_email.split('@')[0])}><Icon name="phone" size={16} /> Appeler (compte)</a>
+            : <a className="btn small" href={'mailto:' + shop.shop_email}><Icon name="mail" size={16} /> Email</a>}
+          <AdminPassword shop={shop} />
         </div>
       </Card>
 
@@ -501,6 +505,8 @@ function Shops() {
         </div>
       </Card>
 
+      <PaymentClaims onDone={load} />
+
       <Card title="Boutiques" right={<span className="muted">{plural(rows.length, 'boutique', 'boutiques')}</span>}>
         <div className="search">
           <Icon name="search" size={18} />
@@ -512,7 +518,7 @@ function Shops() {
             <div className="row wrap" key={s.shop_id}>
               <button className="grow row-link" onClick={() => { setOpen(s); window.scrollTo(0, 0); }}>
                 <div className="b">{s.shop_name || 'Sans nom'}</div>
-                <div className="muted small">{s.shop_email}{s.shop_phone ? ' · ' + s.shop_phone : ''}</div>
+                <div className="muted small">{showLogin(s.shop_email)}{s.shop_phone ? ' · ' + s.shop_phone : ''}</div>
                 <div className="muted small">
                   Inscrite le {fmtDate(s.signed_up_at)} · {plural(Number(s.nb_products), 'produit', 'produits')} ·{' '}
                   {plural(Number(s.nb_sales), 'vente', 'ventes')}
@@ -809,6 +815,58 @@ function GroupTemplatesAdmin() {
         : <Button block icon="plus" onClick={() => setAdding(true)}>Ajouter un message proposé</Button>}
     </Card>
   );
+}
+
+// Paiements Wave signalés par les boutiques (« Avez-vous payé ? » → Oui)
+function PaymentClaims({ onDone }) {
+  const toast = useToast();
+  const [rows, setRows] = useState([]);
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState('');
+  const load = useCallback(() => {
+    sb.rpc('admin_payment_claims').then(({ data, error }) => { if (!error) setRows(data || []); });
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  async function resolve(c, ok) {
+    if (ok && !window.confirm('Activer ' + (c.plan === 'premium' ? 'Premium' : 'Pro') + ' pour 1 mois chez ' + (c.shop_name || 'cette boutique') + ' ?\n\nVérifiez d\'abord que le paiement de ' + fmt(c.amount) + ' est bien arrivé sur Wave.')) return;
+    setBusy(c.id); setErr('');
+    const { data, error } = await sb.rpc('admin_resolve_claim', { p_id: c.id, p_activate: ok });
+    setBusy(null);
+    if (error) return setErr(errMsg(error));
+    toast(ok ? 'Abonnement activé jusqu\'au ' + fmtIso(data && data.plan_until) : 'Paiement ignoré');
+    load();
+    if (onDone) onDone();
+  }
+  if (!rows.length) return null;
+  return (
+    <Card title="Paiements Wave à vérifier" icon="phone" tone="orange" right={<Pill tone="warn">{rows.length}</Pill>}>
+      <p className="muted small">Ces boutiques ont répondu « Oui, j'ai payé » au retour de Wave. Vérifiez le paiement dans Wave Business puis activez.</p>
+      {rows.map((c) => (
+        <div className="row wrap claim-row" key={c.id}>
+          <div className="grow">
+            <div className="b" data-notr>{c.shop_name || 'Boutique'}</div>
+            <div className="muted small">{c.plan === 'premium' ? 'Premium' : 'Pro'} · {fmt(c.amount)}{c.promo ? ' · code ' + c.promo : ''} · {fmtDate(c.created_at)} à {fmtTime(c.created_at)}</div>
+          </div>
+          <Button small variant="primary" icon="check" busy={busy === c.id} onClick={() => resolve(c, true)}>Activer 1 mois</Button>
+          <Button small variant="danger-ghost" onClick={() => resolve(c, false)}>Ignorer</Button>
+        </div>
+      ))}
+      <ErrorText>{err}</ErrorText>
+    </Card>
+  );
+}
+
+// Mot de passe provisoire pour un chef d'entreprise qui a oublié le sien
+function AdminPassword({ shop }) {
+  const toast = useToast();
+  async function go() {
+    const pw = window.prompt('Mot de passe provisoire pour ' + (shop.shop_name || 'cette boutique') + ' (6 caractères minimum). La personne devra le changer à sa prochaine connexion :');
+    if (!pw) return;
+    const { error } = await sb.rpc('admin_set_password', { p_shop: shop.shop_id, p_password: pw.trim() });
+    if (error) return window.alert(errMsg(error));
+    toast('Mot de passe provisoire enregistré. Donnez-le à la boutique.');
+  }
+  return <button type="button" className="btn small" onClick={go}><Icon name="key" size={16} /> Mot de passe</button>;
 }
 
 // Discussions avec les adhérents (avis sur l'application)

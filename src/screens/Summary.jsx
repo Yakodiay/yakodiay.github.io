@@ -5,6 +5,7 @@ import { DAY, PAYMENTS, dayKey, dayLabel, errMsg, fmt, fmtDate, fmtIso, fmtTime,
 import { remainingOf } from '../lib/clients.js';
 import { Button, Card, CountUp, Empty, ErrorText, Icon, PasswordInput, PayDot, Pill, Segmented, useToast } from '../components/ui.jsx';
 import { sb } from '../lib/supabase.js';
+import { fmtTel, telNorm, telValid } from '../lib/phone.js';
 
 const PERIODS = [
   { id: 'today', label: "Aujourd'hui" },
@@ -33,57 +34,94 @@ function periodRange(period, from, to) {
   return [0, Infinity];
 }
 
-// Demandes d'accès des employés, et identifiant de l'entreprise à leur donner
+// Le chef d'entreprise crée le compte de ses collaborateurs (numéro + mot de passe provisoire)
+const tempPassword = () => {
+  const a = 'abcdefghjkmnpqrstuvwxyz';
+  let p = '';
+  for (let i = 0; i < 4; i++) p += a[Math.floor(Math.random() * a.length)];
+  return p + String(Math.floor(1000 + Math.random() * 9000));
+};
 function StaffAccess() {
   const { shop, actions } = useShop();
   const toast = useToast();
-  const [reqs, setReqs] = useState(null);
-  const [busy, setBusy] = useState(null);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [pwd, setPwd] = useState(tempPassword);
+  const [made, setMade] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const code = (shop && shop.code) || '';
+  const [reqs, setReqs] = useState(null);
   const load = useCallback(() => {
     actions.staffRequests().then(setReqs).catch(() => setReqs([]));
   }, [actions]);
   useEffect(() => { load(); }, [load]);
+  async function create(e) {
+    e.preventDefault();
+    setErr('');
+    if (name.trim().length < 2) return setErr('Saisissez le nom du collaborateur.');
+    if (!telValid(phone)) return setErr('Saisissez un numéro de téléphone valide (ex. 77 123 45 67).');
+    if (pwd.trim().length < 6) return setErr('Mot de passe provisoire : 6 caractères minimum.');
+    setBusy(true);
+    try {
+      await actions.createStaffAccount(name.trim(), telNorm(phone), pwd.trim());
+      setMade({ name: name.trim(), phone: telNorm(phone), pwd: pwd.trim() });
+      toast('Compte de ' + name.trim() + ' créé ✓');
+      setName(''); setPhone(''); setPwd(tempPassword()); setOpen(false);
+    } catch (x) {
+      setErr(/could not find|create_staff_account/i.test(String(x && x.message)) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(x));
+    }
+    setBusy(false);
+  }
   async function decide(r, ok) {
-    setBusy(r.id);
     setErr('');
     try {
-      if (ok) {
-        await actions.approveStaff(r.id);
-        toast(r.name + ' peut maintenant se connecter ✓');
-      } else {
-        await actions.rejectStaff(r.id);
-        toast('Demande refusée');
-      }
+      if (ok) { await actions.approveStaff(r.id); toast(r.name + ' peut maintenant se connecter ✓'); }
+      else { await actions.rejectStaff(r.id); toast('Demande refusée'); }
       load();
-    } catch (e) {
-      setErr(errMsg(e));
-    }
-    setBusy(null);
+    } catch (e) { setErr(errMsg(e)); }
   }
-  const invite = "Bonjour, pour te connecter à Yaltris (" + ((shop && shop.company) || 'notre boutique') + ") : ouvre https://yakodiay.github.io, touche « Espace collaborateur » puis « Demander un accès ». Nom de l'entreprise : " + ((shop && shop.company) || '');
+  const msg = made && ('Bonjour ' + made.name + ', ton compte Yaltris (' + ((shop && shop.company) || 'notre boutique') + ') est prêt.\n'
+    + 'Ouvre https://yakodiay.github.io et connecte-toi avec :\n• Numéro : ' + fmtTel(made.phone) + '\n• Mot de passe provisoire : ' + made.pwd
+    + '\nTu choisiras ton propre mot de passe à la première connexion.');
   return (
     <div className="staff-access">
-      <div className="company-code">
-        <div><small>Nom de l'entreprise à donner à vos collaborateurs</small><b data-notr>{(shop && shop.company) || '—'}</b></div>
-        <a className="icon-btn wa" href={'https://wa.me/?text=' + encodeURIComponent(invite)} target="_blank" rel="noopener noreferrer" aria-label="Envoyer l'invitation par WhatsApp"><Icon name="chat" size={18} /></a>
-      </div>
-      {code && <p className="muted small">Si une autre entreprise porte le même nom, ils peuvent aussi utiliser votre code : <b data-notr>{code}</b></p>}
-      <p className="muted small">Vos collaborateurs se connectent avec ce nom, leur identifiant personnel et leur mot de passe. Vous seul validez leurs demandes ; chacun ne voit que ses propres ventes.</p>
+      <p className="muted small">Vous créez vous-même le compte de chaque collaborateur avec son numéro de téléphone et un mot de passe provisoire. Il choisira son propre mot de passe à sa première connexion. Chacun ne voit que ses propres ventes.</p>
+      {made && (
+        <div className="staff-made">
+          <div className="b">Compte de {made.name} prêt ✓</div>
+          <div className="small">Numéro : <b data-notr>{fmtTel(made.phone)}</b> · Mot de passe provisoire : <b data-notr>{made.pwd}</b></div>
+          <a className="btn small primary" href={'https://wa.me/' + made.phone + '?text=' + encodeURIComponent(msg)} target="_blank" rel="noopener noreferrer"><Icon name="chat" size={16} /> Lui envoyer par WhatsApp</a>
+        </div>
+      )}
+      {open ? (
+        <form className="add-staff" onSubmit={create} noValidate>
+          <h4 className="sub">Nouveau collaborateur</h4>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom (ex. Awa Ndiaye)" aria-label="Nom du collaborateur" autoComplete="off" />
+          <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Son numéro (ex. 77 123 45 67)" aria-label="Numéro du collaborateur" autoComplete="off" />
+          <input value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder="Mot de passe provisoire" aria-label="Mot de passe provisoire" autoComplete="off" />
+          <ErrorText>{err}</ErrorText>
+          <div className="grid2">
+            <Button type="button" onClick={() => { setOpen(false); setErr(''); }}>Annuler</Button>
+            <Button type="submit" variant="primary" icon="userplus" busy={busy}>Créer le compte</Button>
+          </div>
+        </form>
+      ) : (
+        <Button block variant="primary" icon="userplus" onClick={() => { setOpen(true); setMade(null); }}>Ajouter un collaborateur</Button>
+      )}
       {reqs && reqs.length > 0 && (
         <div className="list">
-          <h4 className="sub">Demandes en attente</h4>
+          <h4 className="sub">Anciennes demandes en attente</h4>
           {reqs.map((r) => (
             <div className="row wrap req" key={r.id}>
               <div className="grow"><div className="b">{r.name}</div><div className="muted small">Identifiant : {r.login}</div></div>
-              <Button small variant="primary" icon="check" busy={busy === r.id} onClick={() => decide(r, true)}>Valider</Button>
+              <Button small variant="primary" icon="check" onClick={() => decide(r, true)}>Valider</Button>
               <Button small variant="danger-ghost" onClick={() => decide(r, false)}>Refuser</Button>
             </div>
           ))}
         </div>
       )}
-      <ErrorText>{err}</ErrorText>
+      {!open && <ErrorText>{err}</ErrorText>}
     </div>
   );
 }
@@ -136,7 +174,7 @@ export function Team({ open = true }) {
   const [showOff, setShowOff] = useState(false);
 
   async function newPassword(m) {
-    const pw = window.prompt('Nouveau mot de passe pour ' + m.name + ' (6 caractères minimum) :');
+    const pw = window.prompt('Mot de passe provisoire pour ' + m.name + ' (6 caractères minimum). Il devra le changer à sa prochaine connexion :');
     if (!pw) return;
     try {
       await actions.setEmployeePassword(m.id, pw);
@@ -166,14 +204,14 @@ export function Team({ open = true }) {
       <ErrorText>{err}</ErrorText>
       <div className="list">
         {!members.length ? (
-          <Empty>Aucun collaborateur actif pour l'instant. Donnez-leur l'identifiant de l'entreprise : leurs demandes apparaîtront ci-dessus.</Empty>
+          <Empty>Aucun collaborateur pour l'instant. Touchez « Ajouter un collaborateur » pour créer son compte.</Empty>
         ) : (
           [...members, ...(showOff ? disabled : [])].map((m) => (
             <div key={m.id}>
               <div className={'row wrap member' + (m.active ? '' : ' off')}>
                 <div className="grow">
                   <div className="b">{m.name}</div>
-                  <div className="muted small">{m.login ? 'Identifiant : ' + m.login : 'Ancien vendeur (code)'}</div>
+                  <div className="muted small">{m.login ? (/^\d{10,15}$/.test(m.login) ? 'Tél : ' + fmtTel(m.login) : 'Identifiant : ' + m.login) : 'Ancien vendeur (code)'}</div>
                 </div>
                 <Pill tone={m.active ? 'ok' : 'warn'}>{m.active ? 'Actif' : 'Désactivé'}</Pill>
                 {m.user_id && (

@@ -6,6 +6,7 @@ import { exportProducts, exportSales } from '../lib/exports.js';
 import { saveContacts } from '../lib/contacts.js';
 import { GROUP_FALLBACK, useGroupTemplates } from '../lib/groupMessages.js';
 import { TrashList } from '../components/Trash.jsx';
+import { fmtTel, isTelEmail } from '../lib/phone.js';
 import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
@@ -254,9 +255,8 @@ function AccountSettings() {
   }
   return (
     <div className="account">
-      <div className="account-email"><Icon name={isStaff ? 'user' : 'mail'} size={16} /> <span data-notr>{isStaff ? me.staffName + ' · ' + email.split('@')[0] : email}</span></div>
-      <div className={isStaff ? '' : 'grid2'}>
-        {!isStaff && <Button small icon="mail" onClick={() => { setOpen(open === 'email' ? '' : 'email'); setErr(''); }}>Email</Button>}
+      <div className="account-email"><Icon name={isTelEmail(email) ? 'phone' : isStaff ? 'user' : 'mail'} size={16} /> <span data-notr>{(isStaff ? me.staffName + ' · ' : '') + (isTelEmail(email) ? fmtTel(email) : isStaff ? email.split('@')[0] : email)}</span></div>
+      <div>
         <Button small icon="key" onClick={() => { setOpen(open === 'pwd' ? '' : 'pwd'); setErr(''); }}>Mot de passe</Button>
       </div>
       {open === 'email' && (
@@ -321,7 +321,7 @@ function PlanCardOwner() {
           <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code promo" aria-label="Code promo" autoCapitalize="characters" />
           {code.trim() && (promo ? <span className="ok b">Code appliqué ✓</span> : <span className="muted small">Code inconnu</span>)}
         </div>
-        <a className="btn primary block wave-btn" href={waveLink(proPrice)} target="_blank" rel="noopener noreferrer"><Icon name="phone" size={18} /> Payer {fmt(proPrice)} avec Wave</a>
+        <a className="btn primary block wave-btn" href={waveLink(proPrice)} target="_blank" rel="noopener noreferrer" onClick={() => markWave('pro', proPrice, promo ? promoName(code) : '')}><Icon name="phone" size={18} /> Payer {fmt(proPrice)} avec Wave</a>
         <a className="btn block" href={link('Pro', proPrice)} target="_blank" rel="noopener noreferrer"><Icon name="star" size={18} /> Envoyer la capture : Pro</a>
       </div>
       <div className={'plan-box premium' + (info.plan === 'premium' && info.active ? ' current' : '')}>
@@ -331,17 +331,75 @@ function PlanCardOwner() {
           <li><Icon name="check" size={16} /> Votre boutique visible en public : vitrine en ligne avec commandes WhatsApp</li>
         </ul>
         <div className="plan-price"><strong>{fmt(PREMIUM_PRICE)}</strong><span>par mois</span></div>
-        <a className="btn primary block wave-btn" href={waveLink(PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer"><Icon name="phone" size={18} /> Payer {fmt(PREMIUM_PRICE)} avec Wave</a>
+        <a className="btn primary block wave-btn" href={waveLink(PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer" onClick={() => markWave('premium', PREMIUM_PRICE, '')}><Icon name="phone" size={18} /> Payer {fmt(PREMIUM_PRICE)} avec Wave</a>
         <a className="btn block" href={link('Premium', PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer"><Icon name="store" size={18} /> Envoyer la capture : Premium</a>
       </div>
       <div className="pay-how">
         <b><Icon name="phone" size={16} /> Comment payer</b>
         <ol>
           <li>Appuyez sur « Payer avec Wave » : le paiement à Madeyla s'ouvre avec le bon montant. (Orange Money : envoyez au <b data-notr>{PAY_NUMBER}</b>.)</li>
-          <li>Appuyez ensuite sur « Envoyer la capture » et envoyez la capture du paiement sur WhatsApp.</li>
-          <li>Votre abonnement est activé dès réception du paiement.</li>
+          <li>Revenez dans Yaltris : l'appli vous demande « Avez-vous payé ? ». Répondez Oui.</li>
+          <li>Votre abonnement est activé dès vérification du paiement. (Vous pouvez aussi envoyer la capture sur WhatsApp.)</li>
         </ol>
         <p className="muted small">Vos données restent toujours enregistrées.</p>
+      </div>
+    </div>
+  );
+}
+
+// Au retour de Wave : « Avez-vous payé ? »
+const WAVE_KEY = 'yak-wave-pending';
+function markWave(plan, amount, promo) {
+  try { localStorage.setItem(WAVE_KEY, JSON.stringify({ plan, amount, promo, at: Date.now() })); } catch { /* ignoré */ }
+}
+function WavePrompt() {
+  const { actions } = useShop();
+  const toast = useToast();
+  const [ask, setAsk] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const p = JSON.parse(localStorage.getItem(WAVE_KEY) || 'null');
+        if (!p) return;
+        const age = Date.now() - p.at;
+        if (age > 3 * 3600 * 1000) { localStorage.removeItem(WAVE_KEY); return; }
+        if (age > 4000) setAsk(p);
+      } catch { /* ignoré */ }
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); };
+  }, []);
+  if (!ask) return null;
+  const close = () => { try { localStorage.removeItem(WAVE_KEY); } catch { /* ignoré */ } setAsk(null); setErr(''); };
+  async function yes() {
+    setBusy(true); setErr('');
+    try {
+      await actions.claimPayment(ask.plan, ask.amount, ask.promo);
+      toast('Merci ! Nous vérifions votre paiement et activons votre abonnement.');
+      close();
+    } catch (x) {
+      setErr(/could not find|claim_payment/i.test(String(x && x.message)) ? 'Mise à jour en cours : envoyez la capture sur WhatsApp au 78 229 48 01.' : errMsg(x));
+    }
+    setBusy(false);
+  }
+  return (
+    <div className="sheet-back">
+      <div className="sheet wave-ask">
+        <div className="sheet-head"><h3>Avez-vous payé ?</h3></div>
+        <div className="sheet-body">
+          <p>Abonnement <b>{ask.plan === 'premium' ? 'Premium' : 'Pro'}</b> : <b>{fmt(ask.amount)}</b> avec Wave{ask.promo ? ' (code ' + ask.promo + ')' : ''}.</p>
+          <p className="muted small">Si vous avez payé, touchez Oui : nous vérifions le paiement puis activons votre abonnement.</p>
+          <ErrorText>{err}</ErrorText>
+          <div className="grid2">
+            <Button onClick={close}>Pas encore</Button>
+            <Button variant="primary" icon="check" busy={busy} onClick={yes}>Oui, j'ai payé</Button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -613,7 +671,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
           <span className="set-avatar" data-notr>{initials}</span>
           <span className="set-pinfo">
             <b data-notr>{isStaff ? me.staffName : (shop && shop.company) || 'Ma boutique'}</b>
-            <small data-notr>{isStaff ? 'Employé · ' + ((shop && shop.company) || '') : showMail ? email : maskMail(email)}</small>
+            <small data-notr>{isStaff ? 'Employé · ' + ((shop && shop.company) || '') : isTelEmail(email) ? fmtTel(email) : showMail ? email : maskMail(email)}</small>
           </span>
           <span className="set-chev"><Icon name="chevron" size={18} /></span>
         </button>
@@ -849,6 +907,7 @@ export function Shell() {
 
   return (
     <div className="shell">
+      {isOwner && !isAdmin && <WavePrompt />}
       <header className="top">
         <div className="brand" data-notr>
           <img className="brand-logo" src="./icon.svg" alt="" width="34" height="34" />
