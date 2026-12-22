@@ -1182,3 +1182,13 @@ input.switch:checked::after { transform: translateX(20px); }
 
 /* Corbeille */
 .trash .row .btn { flex: none; }
+
+/* V46 : choix chef / collaborateur (ancien compte) */
+.seg-mini { display: flex; gap: 6px; background: var(--soft, #f3eef6); border-radius: 12px; padding: 4px; margin: 6px 0 12px; }
+.seg-mini button { flex: 1; border: 0; background: transparent; padding: 9px 6px; border-radius: 9px; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+.seg-mini button.on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+.add-staff { display: grid; gap: 4px; margin-bottom: 10px; }
+.staff-made { background: #eefaf2; border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.wave-ask { text-align: center; }
+.wave-ask .grid2 { margin-top: 12px; }
+.claim-row { align-items: center; }

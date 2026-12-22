@@ -2,7 +2,8 @@ import { Component, useEffect, useState } from 'react';
 import { sb, SESSION_LOST } from './lib/supabase.js';
 import { ShopProvider } from './lib/store.jsx';
 import { ToastProvider, useToast } from './components/ui.jsx';
-import { Login, NewPasswordSheet } from './screens/Login.jsx';
+import { AddPhoneScreen, Login, NewPasswordSheet } from './screens/Login.jsx';
+import { isTelEmail } from './lib/phone.js';
 import { Shell } from './screens/Shell.jsx';
 import { Vitrine } from './screens/Vitrine.jsx';
 
@@ -81,7 +82,11 @@ function ShopApp() {
 
   return (
     <ToastProvider>
-      {session ? (
+      {session && !isTelEmail(session.user.email) ? (
+        <AddPhoneScreen user={session.user} onDone={(s) => { if (s) setSession(s); }} />
+      ) : session && session.user.user_metadata && session.user.user_metadata.must_change === true ? (
+        <NewPasswordSheet forced onDone={async () => { const r = await sb.auth.getSession(); setSession((r.data && r.data.session) || null); }} />
+      ) : session ? (
         <ShopProvider key={session.user.id} user={session.user}>
           <Shell />
         </ShopProvider>
