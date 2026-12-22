@@ -58,10 +58,16 @@ async function loadProducts(me) {
     const chef = list.find((r) => !r.staff_id && !r.unlimited);
     const shared = !!(chef && chef.shared);
     const holders = unlimited ? [] : list.filter((r) => !r.unlimited).map((r) => ({ staff_id: r.staff_id || null, name: r.holder, qty: r.qty }));
-    // vendeur : il peut vendre son stock + le stock que le chef partage
-    const ownQty = own ? own.qty : 0;
+    // vendeur : il peut vendre son stock + le stock que le chef partage + celui des collègues qui partagent avec lui
+    // chef : son stock + celui que des collaborateurs partagent avec lui
+    const ownQty = mine ? (own ? own.qty : 0) : (chef ? chef.qty : 0);
     const chefQty = mine && shared ? Math.max(0, chef.qty) : 0;
-    return { ...p, stock: unlimited ? null : ownQty + chefQty, own_stock: ownQty, chef_stock: chefQty, shared, holders };
+    const team = list.filter((r) => r.staff_id && r.staff_id !== mine && r.shared && !r.unlimited);
+    const teamQty = team.reduce((a, r) => a + Math.max(0, r.qty), 0);
+    return {
+      ...p, stock: unlimited ? null : ownQty + chefQty + teamQty, own_stock: ownQty, chef_stock: chefQty,
+      team_stock: teamQty, team_from: team.filter((r) => r.qty > 0).map((r) => r.holder), shared, holders,
+    };
   });
 }
 
@@ -358,6 +364,18 @@ export function ShopProvider({ user, children }) {
         await reload();
         return r;
       },
+      myStockShare: () => q(sb.rpc('my_stock_share')),
+      async setMyStockShare(v) {
+        const r = await q(sb.rpc('set_my_stock_share', { p_all: !!v.all, p_products: v.all ? [] : v.products, p_chef: !!v.chef, p_to: v.to }));
+        await reload();
+        return r;
+      },
+      async createStaffAccount(name, phone, password) {
+        const r = await q(sb.rpc('create_staff_account', { p_name: name, p_phone: phone, p_password: password }));
+        await reload();
+        return r;
+      },
+      claimPayment: (plan, amount, promo) => q(sb.rpc('claim_payment', { p_plan: plan, p_amount: amount, p_promo: promo || '' })),
       transferStock: (productId, staffId, qty) =>
         after(() => q(sb.rpc('transfer_stock', { p_product_id: productId, p_staff_id: staffId, p_qty: qty }))),
       async updateProduct(id, p, stockChanged) {
