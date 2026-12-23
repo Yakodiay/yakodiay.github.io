@@ -1205,3 +1205,9 @@ input.switch:checked::after { transform: translateX(20px); }
 .contact-pick { margin-bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 body.has-install-banner { padding-bottom: 190px; }
 .install-banner.above-tabs { bottom: calc(78px + env(safe-area-inset-bottom)); }
+
+/* V51 : appui long */
+.action-menu { display: grid; gap: 10px; padding-bottom: 6px; }
+.action-menu .btn.danger { background: #fdecec; color: #b42318; border-color: #f6c9c9; }
+.row.clickable { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.longpress-hint { margin: 2px 0 8px; }
