@@ -82,7 +82,7 @@ function StaffAccess() {
     } catch (e) { setErr(errMsg(e)); }
   }
   const msg = made && ('Bonjour ' + made.name + ', ton compte Yaltris (' + ((shop && shop.company) || 'notre boutique') + ') est prêt.\n'
-    + 'Ouvre https://yakodiay.github.io et connecte-toi avec :\n• Numéro : ' + fmtTel(made.phone) + '\n• Mot de passe provisoire : ' + made.pwd
+    + 'Ouvre https://yakodiay.github.io et connecte-toi avec :\n• Entreprise : ' + ((shop && shop.company) || '') + '\n• Numéro : ' + fmtTel(made.phone) + '\n• Mot de passe provisoire : ' + made.pwd
     + '\nTu choisiras ton propre mot de passe à la première connexion.');
   return (
     <div className="staff-access">

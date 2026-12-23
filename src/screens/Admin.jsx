@@ -9,7 +9,7 @@ import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast 
 import { Bubbles } from '../components/FeedbackChat.jsx';
 import { notify } from '../lib/notify.js';
 import { useBackLayer } from '../lib/backstack.js';
-import { isTelEmail, showLogin, telNorm } from '../lib/phone.js';
+import { isTelEmail, showLogin, telOf } from '../lib/phone.js';
 
 const LEAD_STATUS = [
   { id: 'a_contacter', label: 'À contacter', tone: 'neutral' },
@@ -181,7 +181,7 @@ function ShopDetail({ shop, onBack, onDeleted }) {
           )}
           {shop.shop_phone && <a className="btn small" href={'tel:+' + normPhone(shop.shop_phone)}><Icon name="phone" size={16} /> Appeler</a>}
           {isTelEmail(shop.shop_email)
-            ? <a className="btn small" href={'tel:+' + telNorm(shop.shop_email.split('@')[0])}><Icon name="phone" size={16} /> Appeler (compte)</a>
+            ? <a className="btn small" href={'tel:+' + telOf(shop.shop_email)}><Icon name="phone" size={16} /> Appeler (compte)</a>
             : <a className="btn small" href={'mailto:' + shop.shop_email}><Icon name="mail" size={16} /> Email</a>}
           <AdminPassword shop={shop} />
         </div>

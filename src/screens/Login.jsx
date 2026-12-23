@@ -4,7 +4,7 @@ import { Button, ErrorText, Field, PasswordInput } from '../components/ui.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
 import { Icon } from '../components/ui.jsx';
 import { getProfiles, initialsOf, removeProfile, saveProfile } from '../lib/profiles.js';
-import { fmtTel, requestSmsCode, telEmail, telNorm, telValid } from '../lib/phone.js';
+import { fmtTel, getChannels, newTelEmail, requestSmsCode, telNorm, telValid } from '../lib/phone.js';
 
 function authError(e) {
   const m = ((e && e.message) || '').toLowerCase();
@@ -268,59 +268,90 @@ function OldLogin({ onBack }) {
 }
 
 const strong = (p) => p.length >= 8 && /[0-9]/.test(p) && /[a-zA-Z]/.test(p);
+const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignoré */ } };
+
+// Choix SMS / WhatsApp pour recevoir le code (affiché seulement si les deux sont disponibles)
+export function useChannels() {
+  const [ch, setCh] = useState({ sms: false, whatsapp: false, loaded: false });
+  useEffect(() => { if (sb) getChannels(sb).then((c) => setCh({ ...c, loaded: true })); }, []);
+  return ch;
+}
+export function ChannelPick({ channels, value, onChange }) {
+  if (!(channels.sms && channels.whatsapp)) return null;
+  return (
+    <div className="seg-mini" role="radiogroup" aria-label="Recevoir le code par">
+      <button type="button" className={value === 'sms' ? 'on' : ''} onClick={() => onChange('sms')}>Code par SMS</button>
+      <button type="button" className={value === 'whatsapp' ? 'on' : ''} onClick={() => onChange('whatsapp')}>Code par WhatsApp</button>
+    </div>
+  );
+}
+const defaultChannel = (c) => (c.sms ? 'sms' : c.whatsapp ? 'whatsapp' : 'sms');
+const sentMsg = (ch, phone) => 'Code envoyé par ' + (ch === 'whatsapp' ? 'WhatsApp' : 'SMS') + ' au ' + fmtTel(phone) + '.';
 
 export function Login() {
   const [mode, setMode] = useState('login'); // login | signup | forgot | old
   const [step, setStep] = useState('form'); // form | code
-  const [company, setCompany] = useState('');
-  const [phone, setPhone] = useState(() => { try { return localStorage.getItem('yak_last_phone') || ''; } catch (e) { return ''; } });
+  const [company, setCompany] = useState(() => lsGet('yak_last_company'));
+  const [phone, setPhone] = useState(() => lsGet('yak_last_phone'));
   const [pwd, setPwd] = useState('');
   const [code, setCode] = useState('');
+  const channels = useChannels();
+  const [channel, setChannel] = useState('');
+  const ch = channel || defaultChannel(channels);
   const [err, setErr] = useState(configured ? '' : 'Application non configurée : renseignez la clé Supabase dans src/config.js.');
   const [ok, setOk] = useState('');
   const [lostMsg] = useState(() => { try { const v = sessionStorage.getItem('yak-session-lost'); sessionStorage.removeItem('yak-session-lost'); return !!v; } catch { return false; } });
   const [busy, setBusy] = useState(false);
   const [accept, setAccept] = useState(false);
   const go = (m) => { setMode(m); setStep('form'); setErr(''); setOk(''); setCode(''); };
+  const remember = () => { lsSet('yak_last_phone', phone.trim()); lsSet('yak_last_company', company.trim()); };
 
   async function doSignup() {
-    const r = await sb.auth.signUp({ email: telEmail(phone), password: pwd, options: { data: { company: company.trim(), phone: telNorm(phone) } } });
+    const r = await sb.auth.signUp({ email: newTelEmail(phone), password: pwd, options: { data: { company: company.trim(), phone: telNorm(phone) } } });
     if (r.error) {
       const m = (r.error.message || '').toLowerCase();
-      if (m.includes('already registered')) throw new Error('Un compte existe déjà avec ce numéro. Connectez-vous.');
-      if (m.includes('sms')) throw new Error('Validez d\'abord le code reçu par SMS.');
+      if (m.includes('sms') || m.includes('code')) throw new Error('Validez d\'abord le code reçu.');
       throw new Error(authError(r.error));
     }
-    try { localStorage.setItem('yak_last_phone', phone.trim()); } catch (e) { /* ignoré */ }
-    if (!r.data.session) { go('login'); setOk('Compte créé. Connectez-vous avec votre numéro et votre mot de passe.'); }
+    remember();
+    if (!r.data.session) { go('login'); setOk('Compte créé. Connectez-vous.'); }
   }
 
   async function submit(e) {
     e.preventDefault();
     setErr(''); setOk('');
     if (!sb) return setErr('Application non configurée.');
-    if (mode === 'signup' && step === 'form' && !company.trim()) return setErr('Saisissez le nom de votre entreprise.');
+    if (step === 'form' && company.trim().length < 2) return setErr('Saisissez le nom de votre entreprise.');
     if (!telValid(phone)) return setErr('Saisissez un numéro de téléphone valide (ex. 77 123 45 67).');
     setBusy(true);
     try {
       if (mode === 'login') {
         if (!pwd) throw new Error('Saisissez votre mot de passe.');
-        const r = await sb.auth.signInWithPassword({ email: telEmail(phone), password: pwd });
-        if (r.error) {
-          throw new Error(/invalid login/i.test(r.error.message || '')
-            ? 'Numéro ou mot de passe incorrect. Si vous vous connectiez avant avec un email ou un identifiant, touchez « Ancien compte ».'
-            : authError(r.error));
+        const l = await sb.rpc('login_lookup', { p_company: company.trim(), p_phone: telNorm(phone) });
+        if (l.error) throw new Error(/could not find|login_lookup/i.test(l.error.message) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : l.error.message);
+        const emails = (l.data || []).map((x) => x.email);
+        let done = false;
+        for (const em of emails) {
+          const r = await sb.auth.signInWithPassword({ email: em, password: pwd });
+          if (!r.error) { done = true; break; }
+          if (!/invalid login/i.test(r.error.message || '')) throw new Error(authError(r.error));
         }
-        try { localStorage.setItem('yak_last_phone', phone.trim()); } catch (e2) { /* ignoré */ }
+        if (!done) {
+          throw new Error(emails.length
+            ? 'Mot de passe incorrect.'
+            : 'Aucun compte avec ce numéro dans cette entreprise. Vérifiez le nom de l\'entreprise et le numéro. Si vous vous connectiez avant avec un email ou un identifiant, touchez « Ancien compte ».');
+        }
+        remember();
       } else if (mode === 'signup') {
         if (step === 'form') {
           if (!strong(pwd)) throw new Error('Pour votre sécurité : au moins 8 caractères, avec des lettres et des chiffres.');
           if (!accept) throw new Error("Acceptez les conditions d'utilisation pour créer votre compte.");
-          const s = await requestSmsCode(sb, phone, 'signup');
-          if (s.sent) { setStep('code'); setOk('Code envoyé par SMS au ' + fmtTel(phone) + '.'); }
+          const s = await requestSmsCode(sb, phone, 'signup', ch);
+          if (s.sent) { setStep('code'); setOk(sentMsg(ch, phone)); }
           else await doSignup();
         } else {
-          if (!/^\d{6}$/.test(code.trim())) throw new Error('Saisissez le code à 6 chiffres reçu par SMS.');
+          if (!/^\d{6}$/.test(code.trim())) throw new Error('Saisissez le code à 6 chiffres reçu.');
           const v = await sb.rpc('check_signup_code', { p_phone: telNorm(phone), p_code: code.trim() });
           if (v.error) throw new Error(v.error.message);
           if (!v.data) throw new Error('Code incorrect.');
@@ -328,13 +359,13 @@ export function Login() {
         }
       } else if (mode === 'forgot') {
         if (step === 'form') {
-          const s = await requestSmsCode(sb, phone, 'reset');
-          if (s.sent) { setStep('code'); setOk('Code envoyé par SMS au ' + fmtTel(phone) + '.'); }
+          const s = await requestSmsCode(sb, phone, 'reset', ch);
+          if (s.sent) { setStep('code'); setOk(sentMsg(ch, phone)); }
           else setOk("Chef d'entreprise : écrivez-nous sur WhatsApp au 78 229 48 01, nous vous donnerons un mot de passe provisoire. Collaborateur : demandez un nouveau mot de passe à votre chef d'entreprise.");
         } else {
-          if (!/^\d{6}$/.test(code.trim())) throw new Error('Saisissez le code à 6 chiffres reçu par SMS.');
+          if (!/^\d{6}$/.test(code.trim())) throw new Error('Saisissez le code à 6 chiffres reçu.');
           if (!strong(pwd)) throw new Error('Nouveau mot de passe : au moins 8 caractères, avec des lettres et des chiffres.');
-          const v = await sb.rpc('reset_password_sms', { p_phone: telNorm(phone), p_code: code.trim(), p_password: pwd });
+          const v = await sb.rpc('reset_password_sms', { p_company: company.trim(), p_phone: telNorm(phone), p_code: code.trim(), p_password: pwd });
           if (v.error) throw new Error(v.error.message);
           if (v.data && v.data.error) throw new Error(v.data.error);
           go('login');
@@ -350,7 +381,7 @@ export function Login() {
 
   const title = mode === 'signup' ? 'Créer le compte de votre entreprise' : mode === 'forgot' ? 'Mot de passe oublié' : 'Connexion';
   const btn = step === 'code' ? (mode === 'forgot' ? 'Changer mon mot de passe' : 'Valider le code')
-    : mode === 'signup' ? 'Créer mon compte' : mode === 'forgot' ? 'Recevoir un code par SMS' : 'Se connecter';
+    : mode === 'signup' ? 'Créer mon compte' : mode === 'forgot' ? 'Recevoir un code' : 'Se connecter';
   return (
     <div className="login">
       <div className="login-lang"><LangPicker light /></div>
@@ -366,16 +397,15 @@ export function Login() {
       ) : (
       <form className="login-card" onSubmit={submit} noValidate>
         <h2>{title}</h2>
-        {mode === 'signup' && step === 'form' && (
-          <Field label="Nom de l'entreprise">
-            <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Ex. Madeyla Boutique" autoComplete="organization" />
-          </Field>
-        )}
+        <Field label="Nom de l'entreprise">
+          <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Ex. Madeyla Boutique" autoComplete="organization" disabled={step === 'code'} />
+        </Field>
         <Field label="Numéro de téléphone">
           <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="77 123 45 67" autoComplete="tel" disabled={step === 'code'} />
         </Field>
+        {step === 'form' && mode !== 'login' && <ChannelPick channels={channels} value={ch} onChange={setChannel} />}
         {step === 'code' && (
-          <Field label="Code reçu par SMS">
+          <Field label="Code reçu">
             <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="6 chiffres" autoFocus />
           </Field>
         )}
@@ -392,7 +422,7 @@ export function Login() {
           </label>
         )}
         <ErrorText>{err}</ErrorText>
-        {lostMsg && !ok && mode === 'login' && <div className="okmsg">Votre connexion a été interrompue. Reconnectez-vous avec votre numéro et votre mot de passe. Astuce : ouvrez Yaltris depuis Safari ou Chrome (ou l'icône sur votre écran d'accueil), pas depuis un lien dans Gmail.</div>}
+        {lostMsg && !ok && mode === 'login' && <div className="okmsg">Votre connexion a été interrompue. Reconnectez-vous. Astuce : ouvrez Yaltris depuis Safari ou Chrome (ou l'icône sur votre écran d'accueil), pas depuis un lien dans Gmail.</div>}
         {ok && <div className="okmsg">{ok}</div>}
         <Button variant="primary" block icon={mode === 'signup' ? 'userplus' : 'login'} busy={busy} type="submit">{btn}</Button>
         {step === 'code' && <button type="button" className="link muted" onClick={() => { setStep('form'); setCode(''); setOk(''); }}>Changer de numéro ou renvoyer le code</button>}
@@ -401,7 +431,7 @@ export function Login() {
             <button type="button" className="link" onClick={() => go('signup')}>Créer le compte de mon entreprise</button>
             <button type="button" className="link muted" onClick={() => go('forgot')}>Mot de passe oublié</button>
             <button type="button" className="link muted" onClick={() => go('old')}>Ancien compte (email ou identifiant)</button>
-            <p className="muted small center">Collaborateur : connectez-vous avec le numéro et le mot de passe donnés par votre chef d'entreprise.</p>
+            <p className="muted small center">Collaborateur : saisissez le nom de votre entreprise, votre numéro et le mot de passe donné par votre chef d'entreprise.</p>
           </>
         ) : (
           <button type="button" className="link" onClick={() => go('login')}>Se connecter</button>
@@ -422,34 +452,42 @@ export function Login() {
   );
 }
 
-// Anciens comptes : ajout obligatoire du numéro de téléphone (il devient l'identifiant de connexion)
-export function AddPhoneScreen({ user, onDone }) {
-  const [phone, setPhone] = useState(() => (user && user.user_metadata && user.user_metadata.phone) || '');
+// Ajout (anciens comptes), validation ou changement du numéro, avec le nom de l'entreprise
+export function PhoneForm({ info, onDone, inSettings }) {
+  const owner = !info || info.owner !== false;
+  const [company, setCompany] = useState((info && info.company) || '');
+  const [phone, setPhone] = useState((info && info.phone) || lsGet('yak_last_phone'));
   const [step, setStep] = useState('form');
   const [code, setCode] = useState('');
+  const channels = useChannels();
+  const [channel, setChannel] = useState('');
+  const ch = channel || defaultChannel(channels);
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);
+  useEffect(() => { if (info && info.company && !company) setCompany(info.company); }, [info]); // eslint-disable-line react-hooks/exhaustive-deps
   async function link(c) {
-    const v = await sb.rpc('link_my_phone', { p_phone: telNorm(phone), p_code: c || null });
+    const v = await sb.rpc('link_my_phone', { p_phone: telNorm(phone), p_code: c || null, p_company: owner ? company.trim() : null });
     if (v.error) throw new Error(/could not find|link_my_phone/i.test(v.error.message) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : v.error.message);
     if (v.data && v.data.error) throw new Error(v.data.error);
-    try { localStorage.setItem('yak_last_phone', phone.trim()); } catch (e) { /* ignoré */ }
+    lsSet('yak_last_phone', phone.trim());
+    if (company.trim()) lsSet('yak_last_company', company.trim());
     const r = await sb.auth.refreshSession();
-    onDone(r.data && r.data.session);
+    onDone(r.data && r.data.session, v.data);
   }
   async function submit(e) {
-    e.preventDefault();
+    if (e) e.preventDefault();
     setErr('');
+    if (owner && company.trim().length < 2) return setErr('Saisissez le nom de votre entreprise.');
     if (!telValid(phone)) return setErr('Saisissez un numéro de téléphone valide (ex. 77 123 45 67).');
     setBusy(true);
     try {
       if (step === 'form') {
-        const s = await requestSmsCode(sb, phone, 'link');
-        if (s.sent) { setStep('code'); setOk('Code envoyé par SMS au ' + fmtTel(phone) + '.'); }
+        const s = await requestSmsCode(sb, phone, 'link', ch);
+        if (s.sent) { setStep('code'); setOk(sentMsg(ch, phone)); }
         else await link(null);
       } else {
-        if (!/^\d{6}$/.test(code.trim())) throw new Error('Saisissez le code à 6 chiffres reçu par SMS.');
+        if (!/^\d{6}$/.test(code.trim())) throw new Error('Saisissez le code à 6 chiffres reçu.');
         await link(code.trim());
       }
     } catch (x) {
@@ -457,6 +495,35 @@ export function AddPhoneScreen({ user, onDone }) {
     }
     setBusy(false);
   }
+  const Wrap = inSettings ? 'div' : 'form';
+  return (
+    <Wrap className={inSettings ? 'sub-form stack' : 'login-card'} onSubmit={inSettings ? undefined : submit} noValidate>
+      {!inSettings && <h2>{info && info.phone ? 'Validez votre numéro de téléphone' : 'Ajoutez votre numéro de téléphone'}</h2>}
+      {!inSettings && !(info && info.phone) && <p className="muted small">Nouveau : on se connecte maintenant à Yaltris avec le <b>nom de son entreprise</b>, son <b>numéro de téléphone</b> et son mot de passe habituel.</p>}
+      <Field label="Nom de l'entreprise">
+        <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Ex. Madeyla Boutique" autoComplete="organization" disabled={!owner || step === 'code'} />
+      </Field>
+      <Field label={inSettings ? 'Nouveau numéro de téléphone' : 'Votre numéro de téléphone'}>
+        <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="77 123 45 67" autoComplete="tel" disabled={step === 'code'} />
+      </Field>
+      {step === 'form' && <ChannelPick channels={channels} value={ch} onChange={setChannel} />}
+      {step === 'code' && (
+        <Field label="Code reçu">
+          <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="6 chiffres" autoFocus />
+        </Field>
+      )}
+      <ErrorText>{err}</ErrorText>
+      {ok && <div className="okmsg">{ok}</div>}
+      <Button variant="primary" block icon="check" busy={busy} type={inSettings ? 'button' : 'submit'} onClick={inSettings ? submit : undefined}>
+        {step === 'code' ? 'Valider le code' : (channels.sms || channels.whatsapp) ? 'Recevoir le code' : 'Enregistrer mon numéro'}
+      </Button>
+      {step === 'code' && <button type="button" className="link muted" onClick={() => { setStep('form'); setCode(''); setOk(''); }}>Changer de numéro ou renvoyer le code</button>}
+      {!inSettings && <button type="button" className="link muted" onClick={() => sb.auth.signOut()}>Se déconnecter</button>}
+    </Wrap>
+  );
+}
+
+export function AddPhoneScreen({ info, onDone }) {
   return (
     <div className="login">
       <div className="login-brand">
@@ -464,23 +531,7 @@ export function AddPhoneScreen({ user, onDone }) {
         <h1 data-notr>Yaltris</h1>
         <div className="by-madeyla" data-notr>by Madeyla</div>
       </div>
-      <form className="login-card" onSubmit={submit} noValidate>
-        <h2>Ajoutez votre numéro de téléphone</h2>
-        <p className="muted small">Nouveau : on se connecte maintenant à Yaltris avec son <b>numéro de téléphone</b> et son mot de passe habituel. Saisissez votre numéro une seule fois.</p>
-        <Field label="Votre numéro de téléphone">
-          <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="77 123 45 67" autoComplete="tel" disabled={step === 'code'} autoFocus />
-        </Field>
-        {step === 'code' && (
-          <Field label="Code reçu par SMS">
-            <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="6 chiffres" autoFocus />
-          </Field>
-        )}
-        <ErrorText>{err}</ErrorText>
-        {ok && <div className="okmsg">{ok}</div>}
-        <Button variant="primary" block icon="check" busy={busy} type="submit">{step === 'code' ? 'Valider le code' : 'Enregistrer mon numéro'}</Button>
-        {step === 'code' && <button type="button" className="link muted" onClick={() => { setStep('form'); setCode(''); setOk(''); }}>Changer de numéro</button>}
-        <button type="button" className="link muted" onClick={() => sb.auth.signOut()}>Se déconnecter</button>
-      </form>
+      <PhoneForm info={info} onDone={onDone} />
     </div>
   );
 }

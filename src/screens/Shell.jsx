@@ -7,6 +7,7 @@ import { saveContacts } from '../lib/contacts.js';
 import { GROUP_FALLBACK, useGroupTemplates } from '../lib/groupMessages.js';
 import { TrashList } from '../components/Trash.jsx';
 import { fmtTel, isTelEmail } from '../lib/phone.js';
+import { PhoneForm } from './Login.jsx';
 import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
@@ -219,8 +220,10 @@ function AccountSettings() {
   const [open, setOpen] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [phoneInfo, setPhoneInfo] = useState(null);
   useEffect(() => {
     sb.auth.getUser().then(({ data }) => setEmail((data && data.user && data.user.email) || '')).catch(() => {});
+    sb.rpc('my_phone').then(({ data }) => { if (data) setPhoneInfo(data); }).catch(() => {});
   }, []);
 
   async function changeEmail() {
@@ -256,9 +259,21 @@ function AccountSettings() {
   return (
     <div className="account">
       <div className="account-email"><Icon name={isTelEmail(email) ? 'phone' : isStaff ? 'user' : 'mail'} size={16} /> <span data-notr>{(isStaff ? me.staffName + ' · ' : '') + (isTelEmail(email) ? fmtTel(email) : isStaff ? email.split('@')[0] : email)}</span></div>
-      <div>
+      {isTelEmail(email) && phoneInfo && (
+        <div className="muted small">{phoneInfo.company ? <span data-notr>{phoneInfo.company} · </span> : null}{phoneInfo.verified ? 'Numéro vérifié ✓' : 'Numéro pas encore vérifié'}</div>
+      )}
+      <div className="grid2">
+        <Button small icon="phone" onClick={() => { setOpen(open === 'phone' ? '' : 'phone'); setErr(''); }}>{phoneInfo && phoneInfo.phone && !phoneInfo.verified ? 'Vérifier / changer' : 'Numéro'}</Button>
         <Button small icon="key" onClick={() => { setOpen(open === 'pwd' ? '' : 'pwd'); setErr(''); }}>Mot de passe</Button>
       </div>
+      {open === 'phone' && (
+        <PhoneForm inSettings info={phoneInfo} onDone={(sess, r) => {
+          if (sess && sess.user) setEmail(sess.user.email);
+          if (r) setPhoneInfo((p) => ({ ...(p || {}), phone: r.phone, verified: r.verified }));
+          setOpen('');
+          toast(r && r.verified ? 'Numéro vérifié et enregistré ✓' : 'Numéro enregistré ✓');
+        }} />
+      )}
       {open === 'email' && (
         <div className="sub-form stack">
           <Field label="Nouvelle adresse email"><input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="nouvelle@adresse.com" autoComplete="email" /></Field>
@@ -508,8 +523,10 @@ function Settings({ onClose, unread, startPage, reqCount }) {
   useBackLayer(!!page, closePage);
   const [showMail, setShowMail] = useState(false);
   const [email, setEmail] = useState('');
+  const [phoneInfo, setPhoneInfo] = useState(null);
   useEffect(() => {
     sb.auth.getUser().then(({ data }) => setEmail((data && data.user && data.user.email) || '')).catch(() => {});
+    sb.rpc('my_phone').then(({ data }) => { if (data) setPhoneInfo(data); }).catch(() => {});
   }, []);
   const info = planInfo(shop);
   const prefs = getPrefs();
