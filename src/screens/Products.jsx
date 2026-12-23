@@ -34,6 +34,12 @@ export function Products() {
     setTrBusy('');
   }
   const finite = products.filter((p) => p.stock != null);
+  // collaborateur : ce qu'il partage (pour afficher « partagé avec … » sur ses produits)
+  const [myShare, setMyShare] = useState(null);
+  useEffect(() => { if (isStaff) actions.myStockShare().then(setMyShare).catch(() => {}); }, [isStaff, actions, products]);
+  const sharedOut = (p) => myShare && (myShare.chef || (myShare.to || []).length)
+    && (myShare.all || (myShare.products || []).includes(p.id));
+  const shareWith = () => [myShare.chef ? 'le chef' : null, (myShare.to || []).length ? (myShare.to.length > 1 ? myShare.to.length + ' collègues' : '1 collègue') : null].filter(Boolean).join(' et ');
   const stockLine = (p) => {
     if (p.stock == null) return 'Stock illimité';
     const team = (p.holders || []).filter((h) => (isStaff ? !h.staff_id : h.staff_id));
@@ -41,9 +47,14 @@ export function Products() {
       return 'Disponible : ' + p.stock + ' (moi ' + p.own_stock + (p.chef_stock > 0 ? ' + chef ' + p.chef_stock : '')
         + (p.team_stock > 0 ? ' + ' + (p.team_from || []).join(', ') + ' ' + p.team_stock : '') + ')';
     }
+    // chef : le stock qu'un collaborateur lui partage compte comme le sien (même nombre des deux côtés)
+    if (!isStaff && p.team_stock > 0) {
+      return 'Disponible : ' + p.stock + ' (moi ' + (p.own_stock ?? 0) + ' + ' + (p.team_from || []).join(', ') + ' ' + p.team_stock + ')'
+        + (p.stock <= p.low_stock ? ' (faible)' : '');
+    }
     const ownQ = p.own_stock ?? p.stock;
+    if (isStaff && sharedOut(p)) return 'Mon stock : ' + ownQ + ' · partagé avec ' + shareWith() + (p.stock <= p.low_stock ? ' (faible)' : '');
     let t = (isStaff ? 'Mon stock : ' + ownQ : (team.length ? 'Mon stock : ' : 'Stock : ') + ownQ) + (p.stock <= p.low_stock ? ' (faible)' : '');
-    if (!isStaff && p.team_stock > 0) t += ' · + ' + p.team_stock + ' partagé par ' + (p.team_from || []).join(', ');
     if (!isStaff && p.shared) t += ' · partagé';
     if (!isStaff && team.length) t += ' · Équipe : ' + team.reduce((a, h) => a + h.qty, 0);
     return t;
