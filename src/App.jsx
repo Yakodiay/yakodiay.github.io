@@ -51,6 +51,18 @@ export default function App() {
 
 function ShopApp() {
   const [session, setSession] = useState(undefined);
+  // numéro du compte : { phone, verified, sms_required, company, owner }
+  const [phoneInfo, setPhoneInfo] = useState(null);
+  const uid = session && session.user ? session.user.id + '|' + session.user.email : '';
+  useEffect(() => {
+    setPhoneInfo(null);
+    if (!uid || !sb) return;
+    let alive = true;
+    sb.rpc('my_phone').then(({ data }) => { if (alive && data) setPhoneInfo(data); }).catch(() => {});
+    return () => { alive = false; };
+  }, [uid]);
+  const needPhone = session && (!isTelEmail(session.user.email) || (phoneInfo && phoneInfo.sms_required && !phoneInfo.verified));
+  const phoneDone = (s, r) => { if (r) setPhoneInfo((p) => ({ ...(p || {}), phone: r.phone, verified: r.verified })); if (s) setSession(s); };
   const [recovery, setRecovery] = useState(false);
 
   useEffect(() => {
@@ -82,8 +94,8 @@ function ShopApp() {
 
   return (
     <ToastProvider>
-      {session && !isTelEmail(session.user.email) ? (
-        <AddPhoneScreen user={session.user} onDone={(s) => { if (s) setSession(s); }} />
+      {needPhone ? (
+        <AddPhoneScreen info={phoneInfo} onDone={phoneDone} />
       ) : session && session.user.user_metadata && session.user.user_metadata.must_change === true ? (
         <NewPasswordSheet forced onDone={async () => { const r = await sb.auth.getSession(); setSession((r.data && r.data.session) || null); }} />
       ) : session ? (
