@@ -323,6 +323,11 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
             )}
 
             <h4 className="sub">Client <span className="muted small">(facultatif)</span></h4>
+            {canPickContacts() ? (
+              <button type="button" className="btn small block contact-pick" onClick={pickContact}><Icon name="contact" size={18} /> Choisir dans les contacts du téléphone</button>
+            ) : /iPhone|iPad/i.test(navigator.userAgent) ? (
+              <p className="muted small">Sur iPhone, Apple ne permet pas d'ouvrir le répertoire depuis une appli web : dictez le nom et le numéro avec le micro, ou importez vos contacts une fois dans Clients.</p>
+            ) : null}
             <div className={'frow' + (listening === 'name' ? ' listening' : '')}>
               <label className="lf">
                 <span>Nom du client</span>
@@ -336,7 +341,6 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
                 <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="Ex. 77 123 45 67" autoComplete="off" />
               </label>
               <span className="side-pair">
-                {canPickContacts() && <button type="button" className="side-icon" onClick={pickContact} aria-label="Choisir dans mes contacts" title="Mes contacts"><Icon name="contact" size={18} /></button>}
                 <DictateButton label="Dicter le numéro" onText={(t) => setPhone(/\d/.test(t) ? t.replace(/[^\d ]/g, '').trim() : t)} />
               </span>
             </div>

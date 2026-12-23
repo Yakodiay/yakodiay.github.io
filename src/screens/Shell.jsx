@@ -8,6 +8,7 @@ import { GROUP_FALLBACK, useGroupTemplates } from '../lib/groupMessages.js';
 import { TrashList } from '../components/Trash.jsx';
 import { fmtTel, isTelEmail } from '../lib/phone.js';
 import { PhoneForm } from './Login.jsx';
+import { UpdateButton } from '../components/AppBanners.jsx';
 import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
@@ -266,6 +267,7 @@ function AccountSettings() {
         <Button small icon="phone" onClick={() => { setOpen(open === 'phone' ? '' : 'phone'); setErr(''); }}>{phoneInfo && phoneInfo.phone && !phoneInfo.verified ? 'Vérifier / changer' : 'Numéro'}</Button>
         <Button small icon="key" onClick={() => { setOpen(open === 'pwd' ? '' : 'pwd'); setErr(''); }}>Mot de passe</Button>
       </div>
+      <UpdateButton />
       {open === 'phone' && (
         <PhoneForm inSettings info={phoneInfo} onDone={(sess, r) => {
           if (sess && sess.user) setEmail(sess.user.email);
