@@ -10,6 +10,7 @@ import { Bubbles } from '../components/FeedbackChat.jsx';
 import { notify } from '../lib/notify.js';
 import { useBackLayer } from '../lib/backstack.js';
 import { isTelEmail, showLogin, telOf } from '../lib/phone.js';
+import { ActionMenu, PressRow, confirmAll } from '../components/LongPress.jsx';
 
 const LEAD_STATUS = [
   { id: 'a_contacter', label: 'À contacter', tone: 'neutral' },
@@ -221,11 +222,12 @@ function ShopDetail({ shop, onBack, onDeleted }) {
               </div>
             ))}
           </Card>
-          <p className="muted small">Par respect pour les boutiques, vous ne voyez ni leurs montants de vente, ni leurs clients, ni le détail de leurs ventes : seulement leur niveau d'activité.</p>
+          <p className="muted small">Par respect pour les boutiques, vous ne voyez pas leurs montants de vente : seulement leur niveau d'activité.</p>
         </>
       )}
       <ShopStaff shop={shop} />
       <ShopProducts shop={shop} />
+      <ShopCleanup shop={shop} />
       <DeleteShop shop={shop} onDeleted={onDeleted} />
     </div>
   );
@@ -261,6 +263,79 @@ function ShopStaff({ shop }) {
 }
 
 // Produits de la boutique (l'admin ne voit jamais ses ventes ni ses clients)
+// Pro Max : supprimer des clients ou des ventes d'une boutique (à sa demande). Aucun montant affiché.
+function ShopCleanup({ shop }) {
+  const toast = useToast();
+  const [open, setOpen] = useState('');
+  const [clients, setClients] = useState(null);
+  const [sales, setSales] = useState(null);
+  const [menu, setMenu] = useState(null);
+  const [q, setQ] = useState('');
+  const [err, setErr] = useState('');
+  const [trashKey, setTrashKey] = useState(0);
+  const load = useCallback(() => {
+    setErr('');
+    sb.rpc('admin_shop_customers', { p_shop: shop.shop_id }).then(({ data, error }) => { if (error) setErr(errMsg(error)); else setClients(data || []); });
+    sb.rpc('admin_shop_sales', { p_shop: shop.shop_id }).then(({ data, error }) => { if (error) setErr(errMsg(error)); else setSales(data || []); });
+  }, [shop.shop_id]);
+  useEffect(() => { if (open) load(); }, [open, load]);
+  async function run(rpc, args, what) {
+    const { data, error } = await sb.rpc(rpc, { p_shop: shop.shop_id, ...args });
+    if (error) return setErr(/could not find/i.test(error.message || '') ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(error));
+    toast((data || 0) + ' ' + what + ' mis à la corbeille');
+    load();
+    setTrashKey((k) => k + 1);
+  }
+  const delClients = (ids, all) => run('admin_delete_customers', { p_ids: ids, p_all: all }, 'client(s)');
+  const delSales = (ids, all) => run('admin_delete_sales', { p_ids: ids, p_all: all }, 'vente(s)');
+  const t = normText(q);
+  const shownC = (clients || []).filter((c) => !t || normText(c.name + ' ' + c.phone).includes(t));
+  const shownS = (sales || []).filter((x) => !t || normText(x.customer_name + ' ' + x.number).includes(t));
+  return (
+    <Card collapsible defaultOpen={false} title="Clients et ventes" icon="trash" tone="orange">
+      <p className="muted small">À la demande de la boutique : supprimez un client ou une vente (appui long), ou tout supprimer. Tout part dans la corbeille de la boutique pendant 30 jours ; une vente supprimée rend son stock. Aucun montant n'est affiché.</p>
+      <Segmented value={open} onChange={(v) => setOpen(v)} options={[{ id: 'clients', label: 'Clients' + (clients ? ' (' + clients.length + ')' : '') }, { id: 'sales', label: 'Ventes' + (sales ? ' (' + sales.length + ')' : '') }, { id: 'trash', label: 'Corbeille' }]} />
+      <ErrorText>{err}</ErrorText>
+      {menu && (
+        <ActionMenu title={menu.title} onClose={() => setMenu(null)} items={menu.items} />
+      )}
+      {(open === 'clients' || open === 'sales') && (
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher" aria-label="Rechercher" />
+      )}
+      {open === 'clients' && clients && (
+        <div className="list">
+          {clients.length > 0 && <Button small variant="danger-ghost" icon="trash" onClick={() => { if (confirmAll('tous les clients de ' + (shop.shop_name || 'cette boutique'), clients.length)) delClients([], true); }}>Supprimer tous les clients</Button>}
+          {!clients.length && <Empty>Aucun client.</Empty>}
+          {shownC.slice(0, 300).map((c) => (
+            <PressRow className="row clickable" key={c.id} onLong={() => setMenu({ title: c.name, items: [
+              { label: 'Supprimer ce client', danger: true, onClick: () => { if (window.confirm('Supprimer « ' + c.name + ' » ?')) delClients([c.id], false); } },
+              { label: 'Supprimer tous les clients (' + clients.length + ')', danger: true, onClick: () => { if (confirmAll('tous les clients', clients.length)) delClients([], true); } },
+            ] })} onClick={() => {}}>
+              <div className="grow"><div className="b" data-notr>{c.name}</div><div className="muted small">{c.phone ? prettyPhone(c.phone) : 'Pas de numéro'}</div></div>
+            </PressRow>
+          ))}
+        </div>
+      )}
+      {open === 'sales' && sales && (
+        <div className="list">
+          {sales.length > 0 && <Button small variant="danger-ghost" icon="trash" onClick={() => { if (confirmAll('toutes les ventes de ' + (shop.shop_name || 'cette boutique'), sales.length)) delSales([], true); }}>Supprimer toutes les ventes</Button>}
+          {!sales.length && <Empty>Aucune vente.</Empty>}
+          {shownS.slice(0, 300).map((x) => (
+            <PressRow className="row clickable" key={x.id} onLong={() => setMenu({ title: 'Vente n°' + x.number, items: [
+              { label: 'Supprimer cette vente', danger: true, onClick: () => { if (window.confirm('Supprimer la vente n°' + x.number + ' ?')) delSales([x.id], false); } },
+              { label: 'Supprimer toutes les ventes (' + sales.length + ')', danger: true, onClick: () => { if (confirmAll('toutes les ventes', sales.length)) delSales([], true); } },
+            ] })} onClick={() => {}}>
+              <div className="grow"><div className="b">N°{x.number} · <span data-notr>{x.customer_name}</span></div><div className="muted small">{fmtDate(x.created_at)} à {fmtTime(x.created_at)} · {plural(Number(x.items), 'article', 'articles')}</div></div>
+              {x.status === 'cancelled' && <Pill tone="danger">Annulée</Pill>}
+            </PressRow>
+          ))}
+        </div>
+      )}
+      {open === 'trash' && <TrashList key={trashKey} rpc="admin_shop_trash" args={{ p_shop: shop.shop_id }} onRestored={load} />}
+    </Card>
+  );
+}
+
 function ShopProducts({ shop }) {
   const toast = useToast();
   const [list, setList] = useState(null);

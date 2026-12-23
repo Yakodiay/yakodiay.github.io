@@ -6,6 +6,7 @@ import { remainingOf } from '../lib/clients.js';
 import { Button, Card, CountUp, Empty, ErrorText, Icon, PasswordInput, PayDot, Pill, Segmented, useToast } from '../components/ui.jsx';
 import { sb } from '../lib/supabase.js';
 import { fmtTel, telNorm, telValid } from '../lib/phone.js';
+import { ActionMenu, PressRow, confirmAll } from '../components/LongPress.jsx';
 
 const PERIODS = [
   { id: 'today', label: "Aujourd'hui" },
@@ -256,6 +257,14 @@ export function Summary({ openReceipt }) {
   const { sales: allSales, customers, pending, actions, me, staff, shop } = useShop();
   const ownerName = (shop && shop.owner_name) || "Chef d'entreprise";
   const isStaff = me && me.role === 'staff';
+  const toast = useToast();
+  const [saleMenu, setSaleMenu] = useState(null);
+  async function delSales(ids, all) {
+    try {
+      const n = await actions.deleteSales(ids, all);
+      toast((n || 0) + ' vente(s) mise(s) à la corbeille · stock rendu (30 jours pour restaurer)');
+    } catch (e) { toast(/could not find|delete_sales/i.test(String(e && e.message)) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(e)); }
+  }
   const [seller, setSeller] = useState('all');
   // le vendeur ne reçoit que ses propres ventes ; le chef peut filtrer par vendeur
   const sales = useMemo(() => (isStaff || seller === 'all' ? allSales : allSales.filter((s) => sellerKey(s) === seller)), [allSales, seller, isStaff]);
@@ -343,6 +352,12 @@ export function Summary({ openReceipt }) {
 
   return (
     <div className="stack-lg">
+      {saleMenu && (
+        <ActionMenu title={'Vente ' + receiptNo(saleMenu) + ' · ' + saleMenu.customer_name} onClose={() => setSaleMenu(null)} items={[
+          { label: 'Supprimer cette vente', danger: true, onClick: () => { if (window.confirm('Supprimer la vente ' + receiptNo(saleMenu) + ' ?\n\nLe stock revient et la vente va dans la corbeille (30 jours pour la restaurer).')) delSales([saleMenu.id], false); } },
+          { label: 'Supprimer toutes les ventes (' + allSales.length + ')', danger: true, onClick: () => { if (confirmAll('toutes les ventes', allSales.length)) delSales([], true); } },
+        ]} />
+      )}
       <div className="period-bar">
         <label className="period-select">
           <Icon name="clock" size={18} />
@@ -413,7 +428,7 @@ export function Summary({ openReceipt }) {
               </button>
               <div className="bar"><span style={{ width: Math.round((d.total / maxDay) * 100) + '%' }} /></div>
               {isOpen && d.items.map((s) => (
-                <button className="row clickable" key={s.id} onClick={() => openReceipt(s)}>
+                <PressRow className="row clickable" key={s.id} onClick={() => openReceipt(s)} onLong={!isStaff ? () => setSaleMenu(s) : null}>
                   <div className="grow">
                     <div className="b">{s.customer_name}</div>
                     <div className="muted small">
@@ -428,7 +443,7 @@ export function Summary({ openReceipt }) {
                       </Pill>
                     )}
                   </div>
-                </button>
+                </PressRow>
               ))}
             </div>
             );

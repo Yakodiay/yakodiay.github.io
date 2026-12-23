@@ -11,6 +11,7 @@ import { CancelItems } from '../components/CancelItems.jsx';
 import { useBackLayer } from '../lib/backstack.js';
 import { sb } from '../lib/supabase.js';
 import { fillGroup, groupMessage, useGroupTemplates } from '../lib/groupMessages.js';
+import { ActionMenu, PressRow, confirmAll } from '../components/LongPress.jsx';
 
 const DOT = { ok: 'dot-ok', pending: 'dot-warn', late: 'dot-bad', none: '' };
 
@@ -769,8 +770,16 @@ export function Clients({ openReceipt, goSell, intent }) {
   useBackLayer(!!client, () => setSelected(null));
   useBackLayer(!!prospect, () => setSelProspect(null));
   // le chef voit seulement le NOMBRE de clients de chaque vendeur
-  const { me } = useShop();
+  const { me, actions } = useShop();
   const isOwner = !!(me && me.role !== 'staff');
+  const toast = useToast();
+  const [menu, setMenu] = useState(null);
+  async function delClients(ids, all) {
+    try {
+      const n = await actions.deleteCustomers(ids, all);
+      toast((n || 0) + ' client(s) mis à la corbeille (30 jours pour restaurer)');
+    } catch (e) { toast(/could not find|delete_customers/i.test(String(e && e.message)) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(e)); }
+  }
   const [team, setTeam] = useState([]);
   useEffect(() => {
     if (!isOwner || !sb) return;
@@ -780,6 +789,12 @@ export function Clients({ openReceipt, goSell, intent }) {
 
   return (
     <div className="stack-lg">
+      {menu && (
+        <ActionMenu title={menu.name} onClose={() => setMenu(null)} items={[
+          { label: 'Supprimer ce client', danger: true, onClick: () => { if (window.confirm('Supprimer « ' + menu.name + ' » ?\n\nIl ira dans la corbeille (30 jours pour le restaurer).')) delClients([menu.id], false); } },
+          { label: 'Supprimer tous les clients (' + customers.length + ')', danger: true, onClick: () => { if (confirmAll('tous les clients', customers.length)) delClients([], true); } },
+        ]} />
+      )}
       <Segmented
         value={view}
         options={[
@@ -851,13 +866,14 @@ export function Clients({ openReceipt, goSell, intent }) {
             <div className="legend">
               <span><i className="dot-ok" /> À jour</span><span><i className="dot-warn" /> En cours</span><span><i className="dot-bad" /> En retard</span>
             </div>
+            {isOwner && customers.length > 0 && <p className="muted small longpress-hint">Astuce : appui long sur un client pour le supprimer.</p>}
             {!customers.length ? (
               <Empty>Aucun client pour l'instant. Validez une vente pour créer une fiche.</Empty>
             ) : !rows.length ? (
               <Empty>Aucun client ne correspond.</Empty>
             ) : (
               rows.map(({ c, st }) => (
-                <button className="row clickable" key={c.id} onClick={() => open(c.id)}>
+                <PressRow className="row clickable" key={c.id} onClick={() => open(c.id)} onLong={isOwner ? () => setMenu(c) : null}>
                   <div className={'avatar ' + (DOT[st.ledger.status] || '')}>{c.name.charAt(0).toUpperCase()}</div>
                   <div className="grow">
                     <div className="b">{c.name}</div>
@@ -872,7 +888,7 @@ export function Clients({ openReceipt, goSell, intent }) {
                     )}
                   </div>
                   <Pill tone={st.tier.tone}>{st.tier.label}</Pill>
-                </button>
+                </PressRow>
               ))
             )}
           </Card>
