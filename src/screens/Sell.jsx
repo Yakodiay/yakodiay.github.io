@@ -155,6 +155,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
     if (m === 'credit' && !name.trim()) return setErr('Pour une vente à crédit, saisissez le nom du client.');
     if (m !== 'credit') await validate(m);
   }
+  const [contactHelp, setContactHelp] = useState(false);
   async function pickContact() {
     try {
       const [c] = await pickContacts(false);
@@ -325,9 +326,17 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
             <h4 className="sub">Client <span className="muted small">(facultatif)</span></h4>
             {canPickContacts() ? (
               <button type="button" className="btn small block contact-pick" onClick={pickContact}><Icon name="contact" size={18} /> Choisir dans les contacts du téléphone</button>
+            ) : /Android/i.test(navigator.userAgent) ? (
+              <button type="button" className="btn small block contact-pick" onClick={() => setContactHelp(!contactHelp)}><Icon name="contact" size={18} /> Choisir dans les contacts du téléphone</button>
             ) : /iPhone|iPad/i.test(navigator.userAgent) ? (
               <p className="muted small">Sur iPhone, Apple ne permet pas d'ouvrir le répertoire depuis une appli web : dictez le nom et le numéro avec le micro, ou importez vos contacts une fois dans Clients.</p>
             ) : null}
+            {contactHelp && (
+              <div className="okmsg small">
+                {/SamsungBrowser/i.test(navigator.userAgent) ? 'Samsung Internet' : 'Ce navigateur'} ne donne pas accès aux contacts. Ouvrez Yaltris avec <b>Google Chrome</b> (et installez-le depuis Chrome) pour choisir vos clientes dans le répertoire.
+                <div className="install-actions"><a className="btn small primary" href="intent://yakodiay.github.io/#Intent;scheme=https;package=com.android.chrome;end">Ouvrir dans Chrome</a></div>
+              </div>
+            )}
             <div className={'frow' + (listening === 'name' ? ' listening' : '')}>
               <label className="lf">
                 <span>Nom du client</span>

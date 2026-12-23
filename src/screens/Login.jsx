@@ -304,6 +304,7 @@ export function Login() {
   const [lostMsg] = useState(() => { try { const v = sessionStorage.getItem('yak-session-lost'); sessionStorage.removeItem('yak-session-lost'); return !!v; } catch { return false; } });
   const [busy, setBusy] = useState(false);
   const [accept, setAccept] = useState(false);
+  const [dupOk, setDupOk] = useState('');
   const go = (m) => { setMode(m); setStep('form'); setErr(''); setOk(''); setCode(''); };
   const remember = () => { lsSet('yak_last_phone', phone.trim()); lsSet('yak_last_company', company.trim()); };
 
@@ -347,6 +348,14 @@ export function Login() {
         if (step === 'form') {
           if (!strong(pwd)) throw new Error('Pour votre sécurité : au moins 8 caractères, avec des lettres et des chiffres.');
           if (!accept) throw new Error("Acceptez les conditions d'utilisation pour créer votre compte.");
+          // l'entreprise existe déjà ? c'est sûrement un ancien compte : ne pas en créer un 2e
+          if (dupOk !== company.trim()) {
+            const t = await sb.rpc('company_taken', { p_company: company.trim() });
+            if (!t.error && t.data) {
+              setDupOk(company.trim());
+              throw new Error('« ' + company.trim() + ' » a déjà un compte Yaltris. Si c\'est votre entreprise, ne créez pas de nouveau compte : touchez « Se connecter » puis « Ancien compte (email ou identifiant) », ou écrivez-nous sur WhatsApp au 78 229 48 01. Si c\'est une autre entreprise du même nom, touchez à nouveau « Créer mon compte ».');
+            }
+          }
           const s = await requestSmsCode(sb, phone, 'signup', ch);
           if (s.sent) { setStep('code'); setOk(sentMsg(ch, phone)); }
           else await doSignup();
@@ -413,6 +422,9 @@ export function Login() {
           <Field label={mode === 'forgot' ? 'Nouveau mot de passe' : 'Mot de passe'}>
             <PasswordInput value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder={mode === 'login' ? 'Votre mot de passe' : '8 caractères, lettres et chiffres'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
           </Field>
+        )}
+        {mode === 'signup' && step === 'form' && (
+          <div className="okmsg">Vous utilisiez déjà Yaltris ? Ne créez pas de nouveau compte : touchez « Se connecter » puis « Ancien compte ».</div>
         )}
         {mode === 'signup' && step === 'form' && (
           <label className="check">
