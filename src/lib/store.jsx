@@ -426,6 +426,8 @@ export function ShopProvider({ user, children }) {
         after(() => q(sb.from('prospects').update({ ...f, updated_at: new Date().toISOString() }).eq('id', id))),
       deleteProspect: (id) => after(() => q(sb.from('prospects').delete().eq('id', id))),
       deleteCustomer: (id) => after(() => q(sb.from('customers').delete().eq('id', id))),
+      deleteCustomers: (ids, all) => after(() => q(sb.rpc('delete_customers', { p_ids: ids || [], p_all: !!all }))),
+      deleteSales: (ids, all) => after(() => q(sb.rpc('delete_sales', { p_ids: ids || [], p_all: !!all }))),
       addStaff: (name, pin) => after(() => q(sb.rpc('add_staff', { p_name: name, p_pin: pin }))),
       async resetStaffPin(id) {
         const pin = String(Math.floor(1000 + Math.random() * 9000));
