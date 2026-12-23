@@ -1192,3 +1192,16 @@ input.switch:checked::after { transform: translateX(20px); }
 .wave-ask { text-align: center; }
 .wave-ask .grid2 { margin-top: 12px; }
 .claim-row { align-items: center; }
+
+/* V49 : installation, mise à jour, contacts */
+.install-banner { position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 60; display: flex; gap: 12px; align-items: flex-start; background: #fff; color: #1b1338; border-radius: 16px; padding: 12px 14px; box-shadow: 0 8px 30px rgba(0, 0, 0, .28); max-width: 520px; margin: 0 auto; }
+.install-banner img { border-radius: 10px; flex: none; }
+.install-banner .b { font-weight: 700; margin-bottom: 2px; }
+.install-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.install-steps { margin: 6px 0 0; padding-left: 18px; }
+.install-steps li { margin: 3px 0; }
+.update-banner { position: fixed; left: 10px; right: 10px; top: calc(8px + env(safe-area-inset-top)); z-index: 70; display: flex; gap: 10px; align-items: center; background: #1b1338; color: #fff; border-radius: 14px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, .3); max-width: 520px; margin: 0 auto; font-size: 14px; }
+.update-box { margin-top: 10px; }
+.contact-pick { margin-bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+body.has-install-banner { padding-bottom: 190px; }
+.install-banner.above-tabs { bottom: calc(78px + env(safe-area-inset-bottom)); }

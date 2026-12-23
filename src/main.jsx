@@ -3,6 +3,13 @@ import App from './App.jsx';
 import './styles.css';
 import { startI18n } from './lib/i18n.js';
 
+// Proposition d'installation (Android / Chrome) : on la garde pour le bouton « Installer »
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  window.__yakInstallPrompt = e;
+  window.dispatchEvent(new Event('yak-install-ready'));
+});
+
 createRoot(document.getElementById('root')).render(<App />);
 startI18n();
 

@@ -4,6 +4,7 @@ import { ShopProvider } from './lib/store.jsx';
 import { ToastProvider, useToast } from './components/ui.jsx';
 import { AddPhoneScreen, Login, NewPasswordSheet } from './screens/Login.jsx';
 import { isTelEmail } from './lib/phone.js';
+import { InstallBanner, UpdateBanner } from './components/AppBanners.jsx';
 import { Shell } from './screens/Shell.jsx';
 import { Vitrine } from './screens/Vitrine.jsx';
 
@@ -106,6 +107,8 @@ function ShopApp() {
         <Login />
       )}
       {recovery && <Recovery onDone={() => setRecovery(false)} />}
+      <UpdateBanner />
+      <InstallBanner loggedIn={!!session && !needPhone} />
     </ToastProvider>
   );
 }
