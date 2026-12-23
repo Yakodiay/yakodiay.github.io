@@ -102,7 +102,7 @@ export function UpdateBanner() {
   useEffect(() => {
     let alive = true;
     const run = () => { if (document.visibilityState === 'visible') checkUpdate().then((v) => { if (alive && v) setReady(true); }); };
-    const t0 = setTimeout(run, 4000);
+    const t0 = setTimeout(run, 1500);
     const iv = setInterval(run, 20 * 60 * 1000);
     document.addEventListener('visibilitychange', run);
     return () => { alive = false; clearTimeout(t0); clearInterval(iv); document.removeEventListener('visibilitychange', run); };
