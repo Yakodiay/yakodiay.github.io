@@ -6,6 +6,7 @@ import { Button, Empty, ErrorText, Icon, useToast } from './ui.jsx';
 
 export const TRASH_KINDS = {
   customers: { label: 'Client', icon: 'user' },
+  sales: { label: 'Vente(s)', icon: 'sale' },
   prospects: { label: 'Prospect', icon: 'users' },
   products: { label: 'Produit', icon: 'box' },
   staff: { label: 'Collaborateur', icon: 'users' },
@@ -18,17 +19,17 @@ export const TRASH_KINDS = {
 const daysLeft = (iso) => Math.max(0, Math.ceil((new Date(iso) - Date.now()) / 86400000));
 
 /** rpc : 'my_trash' (boutique) ou 'admin_trash' (Pro Max). onRestored : pour recharger l'écran parent. */
-export function TrashList({ rpc = 'my_trash', onRestored }) {
+export function TrashList({ rpc = 'my_trash', args, onRestored }) {
   const toast = useToast();
   const [list, setList] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(null);
   const load = useCallback(() => {
-    sb.rpc(rpc).then(({ data, error }) => {
+    sb.rpc(rpc, args).then(({ data, error }) => {
       if (error) setErr(/could not find|my_trash|admin_trash/i.test(error.message || '') ? 'La corbeille arrive avec la prochaine mise à jour.' : errMsg(error));
       else { setErr(''); setList(data || []); }
     });
-  }, [rpc]);
+  }, [rpc, args && JSON.stringify(args)]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
   async function restore(t) {
     setBusy(t.id);
