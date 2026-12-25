@@ -85,6 +85,24 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'yak-check-reminders') event.waitUntil(showDueReminders());
 });
 
+// Notification push envoyée par le serveur (même appli fermée)
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { body: event.data ? event.data.text() : '' }; }
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    // appli ouverte à l'écran : elle affiche déjà le message, pas de doublon
+    if (list.some((c) => c.visibilityState === 'visible' && c.focused)) return undefined;
+    return self.registration.showNotification(d.title || 'Yaltris', {
+      body: d.body || '',
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      tag: 'push-' + (d.tab || 'messages'),
+      renotify: true,
+      data: { tab: d.tab || 'messages' },
+    });
+  }));
+});
+
 // Toucher une notification ouvre l'appli sur le bon onglet
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
