@@ -3,6 +3,9 @@ import { useShop } from '../lib/store.jsx';
 import { deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, paymentLabel, prettyPhone, receiptNo, todayIso, waLink } from '../lib/format.js';
 import { remainingOf } from '../lib/clients.js';
 import { buildReceiptPdf, downloadFile, shareReceipt, uploadReceipt } from '../lib/receipt.js';
+import { buildInvoicePdf, uploadInvoice } from '../lib/invoice.js';
+import { isPremium } from '../lib/plans.js';
+import { sb } from '../lib/supabase.js';
 import { ErrorText, Icon, Pill, Sheet, useToast } from './ui.jsx';
 import { CancelItems } from './CancelItems.jsx';
 
@@ -81,8 +84,63 @@ export function ReceiptSheet({ sale: initial, onClose }) {
       setErr(errMsg(e));
     }
   }
+  // Premium : envoyer une vraie facture (logo, NINEA, RCCM, signature) au lieu du reçu
+  const premium = isPremium(shop);
+  const canInvoice = premium && !sale.pending && !cancelled;
+  const [docType, setDocType] = useState('recu');
+  const [inv, setInv] = useState({ no: sale.invoice_no || '', url: '', state: 'idle' });
+  async function prepareInvoice() {
+    setErr('');
+    setInv((v) => ({ ...v, state: 'busy' }));
+    try {
+      let no = inv.no || sale.invoice_no;
+      if (!no) {
+        const r = await sb.rpc('make_invoice', { p_sale: sale.id });
+        if (r.error) throw r.error;
+        no = r.data;
+      }
+      const up = await uploadInvoice({ ...sale, invoice_no: no }, shop, no).catch(() => null);
+      setInv({ no, url: up ? up.url : '', state: 'ready' });
+      return no;
+    } catch (e) {
+      setInv((v) => ({ ...v, state: 'idle' }));
+      setErr(/could not find|make_invoice/i.test(String(e && e.message)) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(e));
+      return null;
+    }
+  }
+  function chooseDoc(t) {
+    setDocType(t);
+    if (t === 'facture' && inv.state === 'idle') prepareInvoice();
+  }
+  function sendInvoice() {
+    const seller = '\nVendeur : ' + (sale.staff_name || (shop && shop.owner_name) || "Chef d'entreprise");
+    const text = message + seller + '\n\n🧾 Votre facture ' + inv.no + ' (PDF) : ' + inv.url;
+    window.open(waLink(sale.customer_phone, text), '_blank', 'noopener');
+  }
+  async function shareInvoice() {
+    setBusy('share');
+    try {
+      const no = inv.no || (await prepareInvoice());
+      if (!no) { setBusy(''); return; }
+      const file = await buildInvoicePdf({ ...sale, invoice_no: no }, shop, no);
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], text: message, title: file.name }); setBusy(''); return; } catch (e) { if (e && e.name === 'AbortError') { setBusy(''); return; } }
+      }
+      downloadFile(file);
+      toast('Facture téléchargée : joignez-la dans la discussion WhatsApp');
+    } catch (e) { setErr(errMsg(e)); }
+    setBusy('');
+  }
+  async function downloadInvoice() {
+    try {
+      const no = inv.no || (await prepareInvoice());
+      if (no) downloadFile(await buildInvoicePdf({ ...sale, invoice_no: no }, shop, no));
+    } catch (e) { setErr(errMsg(e)); }
+  }
+  const isInv = canInvoice && docType === 'facture';
+
   return (
-    <Sheet title={'Reçu ' + receiptNo(sale)} onClose={onClose}>
+    <Sheet title={(isInv && inv.no ? 'Facture ' + inv.no : 'Reçu ' + receiptNo(sale))} onClose={onClose}>
       <div className="receipt">
         <div className="receipt-head">
           <strong>{(shop && shop.company) || 'Yaltris'}</strong>
@@ -134,18 +192,42 @@ export function ReceiptSheet({ sale: initial, onClose }) {
         )}
       </div>
       <ErrorText>{err}</ErrorText>
-      {canSend && (
+      {canInvoice && (
+        <div className="seg-mini doc-choice" role="radiogroup" aria-label="Document à envoyer">
+          <button type="button" className={docType === 'recu' ? 'on' : ''} onClick={() => chooseDoc('recu')}>Reçu</button>
+          <button type="button" className={docType === 'facture' ? 'on' : ''} onClick={() => chooseDoc('facture')}>Facture{inv.no ? ' ' + inv.no : ''}</button>
+        </div>
+      )}
+      {isInv && (
+        <>
+          {!(shop && (shop.logo || shop.ninea)) && <p className="muted small center">Astuce : ajoutez votre logo, NINEA, RCCM et signature dans Réglages → Facture et logo.</p>}
+          {sale.customer_phone ? (
+            <button className="btn whatsapp block" onClick={sendInvoice} disabled={inv.state !== 'ready' || !inv.url}>
+              {inv.state === 'busy' ? <><span className="spinner" /> Préparation de la facture…</> : <><Icon name="chat" size={18} /> Envoyer la facture à {prettyPhone(sale.customer_phone)}</>}
+            </button>
+          ) : (
+            <button className="btn block whatsapp" onClick={shareInvoice} disabled={busy === 'share' || inv.state === 'busy'}>
+              {busy === 'share' || inv.state === 'busy' ? <span className="spinner" /> : <Icon name="chat" size={18} />} Envoyer la facture PDF sur WhatsApp
+            </button>
+          )}
+          {sale.customer_phone && inv.state === 'ready' && !inv.url && <button className="btn block" onClick={shareInvoice}><Icon name="share" size={18} /> Partager la facture PDF</button>}
+          <div className="small-actions">
+            <button className="link-btn" onClick={downloadInvoice}><Icon name="download" size={15} /> Télécharger la facture</button>
+          </div>
+        </>
+      )}
+      {!isInv && canSend && (
         <button className="btn whatsapp block" onClick={sendToClient} disabled={pdfState === 'busy'}>
           {pdfState === 'busy' ? <><span className="spinner" /> Préparation du reçu PDF…</> : <><Icon name="chat" size={18} /> Envoyer le reçu PDF à {prettyPhone(sale.customer_phone)}</>}
         </button>
       )}
-      {canSend && pdfState === 'failed' && <p className="muted small center">Le PDF n'a pas pu être mis en ligne : le reçu sera envoyé en texte.</p>}
-      {!sale.pending && !cancelled && !sale.customer_phone && (
+      {!isInv && canSend && pdfState === 'failed' && <p className="muted small center">Le PDF n'a pas pu être mis en ligne : le reçu sera envoyé en texte.</p>}
+      {!isInv && !sale.pending && !cancelled && !sale.customer_phone && (
         <button className="btn block whatsapp" onClick={send} disabled={busy === 'share'}>
           {busy === 'share' ? <span className="spinner" /> : <Icon name="chat" size={18} />} Envoyer le reçu PDF sur WhatsApp
         </button>
       )}
-      {!sale.pending && (
+      {!isInv && !sale.pending && (
         <div className="small-actions">
           <button className="link-btn" onClick={download}><Icon name="download" size={15} /> Télécharger</button>
           {!cancelled && <button className="link-btn danger" onClick={() => setCancelOpen(!cancelOpen)}><Icon name="x" size={15} /> Annuler des produits</button>}
