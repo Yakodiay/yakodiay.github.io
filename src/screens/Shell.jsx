@@ -8,6 +8,7 @@ import { GROUP_FALLBACK, useGroupTemplates } from '../lib/groupMessages.js';
 import { TrashList } from '../components/Trash.jsx';
 import { fmtTel, isTelEmail } from '../lib/phone.js';
 import { PhoneForm } from './Login.jsx';
+import { Purchases } from './Purchases.jsx';
 import { UpdateButton } from '../components/AppBanners.jsx';
 import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
@@ -27,6 +28,91 @@ import {
   NOTIF_CATS, askPermission, dailyReminders, futureReminders, getPrefs, notifPermission, notifSupported, notify, registerPeriodic, saveSnapshot, setPrefs,
 } from '../lib/notify.js';
 import { syncPush } from '../lib/push.js';
+
+// Premium : logo, NINEA, RCCM et signature pour les factures (modifiables par le chef)
+function imageForPdf(file, max) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Image illisible : choisissez une photo JPG ou PNG.'));
+      img.onload = () => {
+        const r = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * r));
+        c.height = Math.max(1, Math.round(img.height * r));
+        const ctx = c.getContext('2d');
+        const png = /png/i.test(file.type);
+        if (!png) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve(png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+function BrandSettings({ onPlan }) {
+  const { shop, actions } = useShop();
+  const toast = useToast();
+  const premium = isPremium(shop);
+  const [f, setF] = useState({ logo: (shop && shop.logo) || '', signature: (shop && shop.signature) || '', ninea: (shop && shop.ninea) || '', rccm: (shop && shop.rccm) || '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const pick = (key, max) => async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setErr('');
+    try {
+      let d = await imageForPdf(file, max);
+      if (d.length > 380000) d = await imageForPdf(new File([await (await fetch(d)).blob()], 'x.jpg', { type: 'image/jpeg' }), Math.round(max * 0.7));
+      setF((v) => ({ ...v, [key]: d }));
+    } catch (x) { setErr((x && x.message) || 'Image illisible.'); }
+  };
+  async function save() {
+    setBusy(true); setErr('');
+    try {
+      await actions.updateShop({ logo: f.logo || null, signature: f.signature || null, ninea: f.ninea.trim() || null, rccm: f.rccm.trim() || null });
+      toast('Informations de facture enregistrées ✓');
+    } catch (x) {
+      setErr(/column|logo|ninea/i.test(String(x && x.message)) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(x));
+    }
+    setBusy(false);
+  }
+  if (!premium) {
+    return (
+      <div className="stack">
+        <p>Avec <b>Premium</b>, transformez vos reçus en <b>vraies factures</b> : votre logo, votre NINEA, votre RCCM et votre signature, avec un numéro de facture (FAC-2027-0001).</p>
+        <p className="muted small">Premium inclut aussi l'onglet Achats : prix d'achat, dépenses et bénéfice de l'entreprise.</p>
+        <Button variant="primary" block icon="star" onClick={onPlan}>Passer à Premium</Button>
+      </div>
+    );
+  }
+  const imgBox = (key, label, hint, max) => (
+    <div className="brand-img">
+      <div className="b">{label}</div>
+      <div className="muted small">{hint}</div>
+      {f[key] ? <img src={f[key]} alt={label} /> : <div className="brand-empty muted small">Aucune image</div>}
+      <div className="row wrap">
+        <label className="btn small"><Icon name="upload" size={16} /> {f[key] ? 'Changer' : 'Importer'}<input type="file" accept="image/*" hidden onChange={pick(key, max)} /></label>
+        {f[key] && <button type="button" className="btn small danger-ghost" onClick={() => setF((v) => ({ ...v, [key]: '' }))}>Retirer</button>}
+      </div>
+    </div>
+  );
+  return (
+    <div className="stack">
+      <p className="muted small">Ces informations apparaissent sur vos factures. Vos collaborateurs les utilisent pour leurs factures, sans pouvoir les modifier.</p>
+      {imgBox('logo', 'Logo de l\'entreprise', 'Une image carrée ou en largeur, de préférence sur fond blanc.', 500)}
+      <Field label="NINEA"><input value={f.ninea} onChange={(e) => setF({ ...f, ninea: e.target.value })} maxLength={40} placeholder="Ex. 012345678 2G3" /></Field>
+      <Field label="RCCM"><input value={f.rccm} onChange={(e) => setF({ ...f, rccm: e.target.value })} maxLength={60} placeholder="Ex. SN-DKR-2026-B-12345" /></Field>
+      {imgBox('signature', 'Signature (et cachet)', 'Photographiez votre signature sur une feuille blanche.', 450)}
+      <ErrorText>{err}</ErrorText>
+      <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer</Button>
+    </div>
+  );
+}
 
 // Invitation à activer les notifications (une fois, tant qu'elles ne sont ni acceptées ni refusées)
 function NotifAsk() {
@@ -373,6 +459,8 @@ function PlanCardOwner() {
         <ul className="plan-list">
           <li><Icon name="check" size={16} /> Tout le forfait Pro</li>
           <li><Icon name="check" size={16} /> Votre boutique visible en public : vitrine en ligne avec commandes WhatsApp</li>
+          <li><Icon name="check" size={16} /> Vraies factures avec votre logo, NINEA, RCCM et signature</li>
+          <li><Icon name="check" size={16} /> Onglet Achats : prix d'achat, dépenses et bénéfice de l'entreprise</li>
         </ul>
         <div className="plan-price"><strong>{fmt(PREMIUM_PRICE)}</strong><span>par mois</span></div>
         <a className="btn primary block wave-btn" href={waveLink(PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer" onClick={() => markWave('premium', PREMIUM_PRICE, '')}><Icon name="phone" size={18} /> Payer {fmt(PREMIUM_PRICE)} avec Wave</a>
@@ -570,6 +658,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
     plan: { title: 'Mon abonnement', icon: 'star', color: 'orange' },
     vitrine: { title: 'Ma vitrine en ligne', icon: 'store', color: 'pink' },
     shop: { title: 'Ma boutique', icon: 'store', color: 'blue' },
+    brand: { title: 'Facture et logo', icon: 'image', color: 'indigo' },
     messages: { title: 'Messages WhatsApp', icon: 'chat', color: 'green' },
     notif: { title: 'Notifications', icon: 'bell', color: 'red' },
     alerts: { title: 'Alertes clients', icon: 'clock', color: 'violet' },
@@ -610,6 +699,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
           }}>
           {page === 'plan' && <PlanCard />}
           {page === 'vitrine' && <VitrineSettings />}
+          {page === 'brand' && <BrandSettings onPlan={() => setPage('plan')} />}
           {page === 'shop' && (
             <>
               <p className="muted small">Ces informations sont affichées sur vos reçus.</p>
@@ -746,6 +836,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
       )}
       <div className="set-group">
         {!isStaff && <Row id="shop" value={shop && shop.company ? <span data-notr>{shop.company}</span> : null} />}
+        {!isStaff && <Row id="brand" value={isPremium(shop) ? null : 'Premium'} />}
         {!isStaff && <Row id="team" value={reqCount ? <span className="set-badge">{reqCount}</span> : null}>Équipe et collaborateurs</Row>}
         {!isStaff && <Row id="messages" />}
         <Row id="notif" value={notifOn ? 'Oui' : 'Non'} />
@@ -777,7 +868,7 @@ export function Shell() {
   const { shop, sync, loaded, pending, isAdmin, me, actions } = useShop();
   const plan = planInfo(shop);
   // le vendeur a sa propre synthèse ; le chef voit celle de toute l'équipe ; « Pro Max » aux créateurs de Yaltris
-  const baseTabs = me && me.role === 'staff' ? TABS.map((t) => (t.id === 'sales' ? { ...t, label: 'Ma synthèse' } : t)) : TABS;
+  const baseTabs = me && me.role === 'staff' ? TABS.map((t) => (t.id === 'sales' ? { ...t, label: 'Ma synthèse' } : t)) : [...TABS, { id: 'purchases', label: 'Achats', icon: 'cart' }];
   const tabs = isAdmin ? [...baseTabs, { id: 'admin', label: 'Pro Max', icon: 'shield' }] : baseTabs;
   const alerts = useClientAlerts();
   const badge = alerts.late + alerts.inactive + alerts.prospects + alerts.toDeliver;
@@ -1010,6 +1101,7 @@ export function Shell() {
             {tab === 'sales' && <Summary {...shared} />}
             {tab === 'clients' && <Clients {...shared} intent={intent} />}
             {tab === 'products' && <Products {...shared} />}
+            {tab === 'purchases' && !(me && me.role === 'staff') && <Purchases goPlan={() => { setSettingsPage('plan'); setSettings(true); }} />}
             {tab === 'admin' && isAdmin && <Admin />}
           </>
         )}
