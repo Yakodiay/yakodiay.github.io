@@ -15,6 +15,8 @@ create table if not exists public.push_subscriptions (
 create index if not exists push_subscriptions_shop on public.push_subscriptions (shop_id);
 alter table public.push_subscriptions enable row level security;
 revoke all on public.push_subscriptions from public, anon, authenticated;
+grant select, delete on public.push_subscriptions to service_role;
+grant select on public.app_config to service_role;
 
 create or replace function public.save_push_subscription(p_endpoint text, p_p256dh text, p_auth text)
 returns void language plpgsql security definer set search_path = public as $$
