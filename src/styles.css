@@ -1211,3 +1211,6 @@ body.has-install-banner { padding-bottom: 190px; }
 .action-menu .btn.danger { background: #fdecec; color: #b42318; border-color: #f6c9c9; }
 .row.clickable { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .longpress-hint { margin: 2px 0 8px; }
+
+/* V52 : invitation aux notifications */
+.notif-ask { display: flex; align-items: center; gap: 10px; margin: 8px 12px 0; padding: 10px 12px; border-radius: 14px; background: #f3eefb; color: #2a1b4d; }
