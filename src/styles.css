@@ -1214,3 +1214,19 @@ body.has-install-banner { padding-bottom: 190px; }
 
 /* V52 : invitation aux notifications */
 .notif-ask { display: flex; align-items: center; gap: 10px; margin: 8px 12px 0; padding: 10px 12px; border-radius: 14px; background: #f3eefb; color: #2a1b4d; }
+
+/* V54 : facture Premium et achats */
+.brand-img { border: 1px solid var(--line, #e6e1ee); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
+.brand-img img { max-height: 110px; max-width: 100%; object-fit: contain; background: #fff; border-radius: 8px; justify-self: start; }
+.brand-empty { height: 60px; display: grid; place-items: center; background: #f6f4f9; border-radius: 8px; }
+.doc-choice { margin-top: 10px; }
+.profit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.profit-box { background: #fff; border: 1px solid var(--line, #e6e1ee); border-radius: 14px; padding: 12px; }
+.profit-box .v { font-size: 18px; font-weight: 800; margin-top: 2px; }
+.profit-box.big { grid-column: 1 / -1; background: linear-gradient(135deg, #f4edff, #fdf0f7); }
+.profit-box.big .v { font-size: 26px; }
+.profit-box .v.neg { color: #b42318; }
+.profit-box .v.pos { color: #157347; }
+.cost-row input { width: 110px; text-align: right; }
+.pform { display: grid; gap: 8px; }
+.pform .grid2 { gap: 8px; }
