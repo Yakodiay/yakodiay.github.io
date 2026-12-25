@@ -26,6 +26,29 @@ import { pushLayer, startBackStack, useBackLayer } from '../lib/backstack.js';
 import {
   NOTIF_CATS, askPermission, dailyReminders, futureReminders, getPrefs, notifPermission, notifSupported, notify, registerPeriodic, saveSnapshot, setPrefs,
 } from '../lib/notify.js';
+import { syncPush } from '../lib/push.js';
+
+// Invitation à activer les notifications (une fois, tant qu'elles ne sont ni acceptées ni refusées)
+function NotifAsk() {
+  const [show, setShow] = useState(() => {
+    try { return notifSupported() && notifPermission() === 'default' && !localStorage.getItem('yak-notif-ask'); } catch { return false; }
+  });
+  if (!show) return null;
+  const close = () => { try { localStorage.setItem('yak-notif-ask', String(Date.now())); } catch { /* ignoré */ } setShow(false); };
+  async function yes() {
+    const r = await askPermission();
+    if (r === 'granted') { setPrefs({ ...getPrefs(), on: true }); window.dispatchEvent(new Event('yak-notif')); await syncPush(sb); notify('messages', 'welcome-push', 'Notifications activées ✓', 'Vous serez prévenu des messages de Yaltris, même appli fermée.', true); }
+    close();
+  }
+  return (
+    <div className="notif-ask">
+      <Icon name="bell" size={20} />
+      <span className="grow small">Recevez les messages de Yaltris et vos alertes, même quand l'appli est fermée.</span>
+      <button type="button" className="btn small primary" onClick={yes}>Activer</button>
+      <button type="button" className="link small" onClick={close} aria-label="Plus tard">Plus tard</button>
+    </div>
+  );
+}
 
 // Réglages des notifications : une case par onglet
 function NotificationSettings() {
@@ -34,7 +57,7 @@ function NotificationSettings() {
   const toast = useToast();
   const [prefs, setP] = useState(getPrefs());
   const [perm, setPerm] = useState(notifPermission());
-  const upd = (p) => { setP(p); setPrefs(p); window.dispatchEvent(new Event('yak-notif')); };
+  const upd = (p) => { setP(p); setPrefs(p); window.dispatchEvent(new Event('yak-notif')); syncPush(sb); };
   async function enable() {
     const r = await askPermission();
     setPerm(r);
@@ -873,8 +896,12 @@ export function Shell() {
     if (!('serviceWorker' in navigator)) return undefined;
     const onMsg = (e) => {
       if (!e.data || e.data.type !== 'yak-open-tab') return;
-      if (e.data.tab === 'equipe') { setSettingsPage('team'); setSettings(true); } else setTab(e.data.tab);
+      if (e.data.tab === 'equipe') { setSettingsPage('team'); setSettings(true); } else if (e.data.tab === 'messages') setChatOpen(true); else setTab(e.data.tab);
     };
+    // ouverture par une notification push (appli fermée) : ?tab=messages
+    try { if (new URLSearchParams(window.location.search).get('tab') === 'messages') setChatOpen(true); } catch { /* ignoré */ }
+    // abonnement push (si les notifications sont autorisées)
+    syncPush(sb);
     navigator.serviceWorker.addEventListener('message', onMsg);
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
   }, []);
@@ -927,6 +954,7 @@ export function Shell() {
   return (
     <div className="shell">
       {isOwner && !isAdmin && <WavePrompt />}
+      {loaded && <NotifAsk />}
       <header className="top">
         <div className="brand" data-notr>
           <img className="brand-logo" src="./icon.svg" alt="" width="34" height="34" />
