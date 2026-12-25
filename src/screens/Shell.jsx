@@ -233,7 +233,7 @@ function VitrineSettings() {
   );
 }
 
-function AccountSettings() {
+function AccountSettings({ onEditShop }) {
   const { me } = useShop();
   const isStaff = me && me.role === 'staff';
   const toast = useToast();
@@ -284,7 +284,11 @@ function AccountSettings() {
     <div className="account">
       <div className="account-email"><Icon name={isTelEmail(email) ? 'phone' : isStaff ? 'user' : 'mail'} size={16} /> <span data-notr>{(isStaff ? me.staffName + ' · ' : '') + (isTelEmail(email) ? fmtTel(email) : isStaff ? email.split('@')[0] : email)}</span></div>
       {isTelEmail(email) && phoneInfo && (
-        <div className="muted small">{phoneInfo.company ? <span data-notr>{phoneInfo.company} · </span> : null}{phoneInfo.verified ? 'Numéro vérifié ✓' : 'Numéro pas encore vérifié'}</div>
+        <div className="muted small">
+          {phoneInfo.company ? <span data-notr>{phoneInfo.company}</span> : null}
+          {phoneInfo.company && !isStaff && onEditShop ? <> <button type="button" className="link small" onClick={onEditShop}>Modifier</button></> : null}
+          {phoneInfo.company ? ' · ' : ''}{phoneInfo.verified ? 'Numéro vérifié ✓' : 'Numéro pas encore vérifié'}
+        </div>
       )}
       <div className="grid2">
         <Button small icon="phone" onClick={() => { setOpen(open === 'phone' ? '' : 'phone'); setErr(''); }}>{phoneInfo && phoneInfo.phone && !phoneInfo.verified ? 'Vérifier / changer' : 'Numéro'}</Button>
@@ -529,10 +533,11 @@ function Settings({ onClose, unread, startPage, reqCount }) {
   }, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
-    setBusy(true);
     setErr('');
+    if (!isStaff && String(f.company || '').trim().length < 2) { setErr("Saisissez le nom de l'entreprise."); return; }
+    setBusy(true);
     try {
-      await actions.updateShop({ ...f, inactivity_days: Number(f.inactivity_days) });
+      await actions.updateShop({ ...f, company: String(f.company || '').trim(), inactivity_days: Number(f.inactivity_days) });
       setSavedF(JSON.stringify(f));
       toast('Informations enregistrées');
     } catch (e) {
@@ -608,7 +613,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
           {page === 'shop' && (
             <>
               <p className="muted small">Ces informations sont affichées sur vos reçus.</p>
-              <Field label="Nom de l'entreprise"><input value={f.company} onChange={set('company')} /></Field>
+              <Field label="Nom de l'entreprise" hint="C'est aussi le nom à saisir pour vous connecter, vous et vos collaborateurs."><input value={f.company} onChange={set('company')} maxLength={80} /></Field>
               <Field label="Votre nom (chef d'entreprise)" hint="Il apparaît comme vendeur sur les reçus de vos ventes."><input value={f.owner_name} onChange={set('owner_name')} placeholder="Ex. Aminata Diallo" autoComplete="name" /></Field>
               <Field label="Téléphone"><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="Ex. 77 123 45 67" /></Field>
               <Field label="Adresse"><input value={f.address} onChange={set('address')} placeholder="Ex. Marché Sandaga, Dakar" /></Field>
@@ -666,7 +671,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
           )}
           {page === 'account' && (
             <>
-              <AccountSettings />
+              <AccountSettings onEditShop={() => setPage('shop')} />
               <Button block icon="logout" onClick={() => sb.auth.signOut()}>Se déconnecter</Button>
             </>
           )}
@@ -740,7 +745,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
         </div>
       )}
       <div className="set-group">
-        {!isStaff && <Row id="shop" />}
+        {!isStaff && <Row id="shop" value={shop && shop.company ? <span data-notr>{shop.company}</span> : null} />}
         {!isStaff && <Row id="team" value={reqCount ? <span className="set-badge">{reqCount}</span> : null}>Équipe et collaborateurs</Row>}
         {!isStaff && <Row id="messages" />}
         <Row id="notif" value={notifOn ? 'Oui' : 'Non'} />
