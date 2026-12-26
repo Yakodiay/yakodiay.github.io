@@ -82,10 +82,15 @@ export async function buildReceiptPdf(sale, shop) {
     y -= 15;
   }
   rule();
-  if (sale.status !== 'cancelled' && (sale.discount > 0 || sale.goodwill > 0)) {
+  if (sale.status !== 'cancelled' && (sale.discount > 0 || sale.goodwill > 0 || sale.delivery_fee > 0)) {
     text('Sous-total', M, 9, font, muted);
-    right(fmt(sale.total + (sale.discount || 0) + (sale.goodwill || 0)), 9, font);
+    right(fmt(sale.total + (sale.discount || 0) + (sale.goodwill || 0) - (sale.delivery_fee || 0)), 9, font);
     y -= 12;
+    if (sale.delivery_fee > 0) {
+      text('Livraison', M, 9, font, muted);
+      right('+ ' + fmt(sale.delivery_fee), 9, font);
+      y -= 12;
+    }
     if (sale.discount > 0) {
       text('Remise', M, 9, font, muted);
       right('- ' + fmt(sale.discount), 9, font);

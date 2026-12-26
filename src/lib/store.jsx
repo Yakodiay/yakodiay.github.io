@@ -22,6 +22,8 @@ function saleExtras(x = {}) {
     p_delivery_address: x.address || '',
     // envoyé seulement s'il y a une remise
     ...(x.discount > 0 ? { p_discount: Math.round(x.discount) } : {}),
+    // envoyé seulement s'il y a des frais de livraison
+    ...(x.deliveryFee > 0 ? { p_delivery_fee: Math.round(x.deliveryFee) } : {}),
   };
 }
 
@@ -275,7 +277,7 @@ export function ShopProvider({ user, children }) {
         } catch (e) {
           if (!isNetworkError(e)) throw e;
           // Hors ligne : la vente est gardée sur le téléphone et envoyée au retour du réseau
-          const total = items.reduce((s, i) => s + i.unit_price * i.qty, 0) - (extras.discount || 0);
+          const total = items.reduce((s, i) => s + i.unit_price * i.qty, 0) - (extras.discount || 0) + (extras.deliveryFee || 0);
           const p = {
             pending: true,
             client_ref,
@@ -290,6 +292,7 @@ export function ShopProvider({ user, children }) {
             status: 'paid',
             total,
             discount: extras.discount || 0,
+            delivery_fee: extras.deliveryFee || 0,
             amount_paid: payment === 'credit' ? extras.deposit || 0 : total,
             due_date: payment === 'credit' ? extras.dueDate || null : null,
             delivery_status: extras.delivery ? 'validee' : null,

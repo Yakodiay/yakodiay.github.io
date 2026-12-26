@@ -115,9 +115,10 @@ export async function buildInvoicePdf(sale, shop, invoiceNo) {
   // Totaux
   const tx = W - M - 220;
   const row = (label, value, f = font, size = 10, color = ink) => { text(label, tx, y, size, f, color); right(value, W - M - 8, y, size, f, color); y -= size + 6; };
-  const sub = sale.total + (sale.discount || 0) + (sale.goodwill || 0);
-  if (sale.discount > 0 || sale.goodwill > 0) {
+  const sub = sale.total + (sale.discount || 0) + (sale.goodwill || 0) - (sale.delivery_fee || 0);
+  if (sale.discount > 0 || sale.goodwill > 0 || sale.delivery_fee > 0) {
     row('Sous-total', money(sub));
+    if (sale.delivery_fee > 0) row('Livraison', '+ ' + money(sale.delivery_fee));
     if (sale.discount > 0) row('Remise', '- ' + money(sale.discount));
     if (sale.goodwill > 0) row('Geste commercial', '- ' + money(sale.goodwill));
   }
