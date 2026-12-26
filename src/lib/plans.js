@@ -2,6 +2,7 @@
 // 7 jours d'essai (fonctions Pro), puis Pro ou Premium. La vitrine publique demande Premium payé.
 export const TRIAL_DAYS = 7;
 export const PRO_PRICE = 6500; // FCFA par mois
+export const GOLD_PRICE = 25000; // FCFA par mois : bientôt (Premium + 3 boutiques)
 export const PREMIUM_PRICE = 15000; // FCFA par mois : Pro + vitrine publique + factures + achats et bénéfice
 // Codes promo (forfait Pro) : prix mensuel réduit
 export const PROMO_CODES = { DEBBO2027: 5000 };
