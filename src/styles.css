@@ -1245,3 +1245,7 @@ body.has-install-banner { padding-bottom: 190px; }
 .fee-add { margin-top: 8px; }
 .fee-track { background: #f5f3ff; border-radius: 14px; padding: 8px 12px; margin-top: 6px; display: flex; flex-direction: column; gap: 8px; }
 .fee-track { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 2px 24px; }
+.acc-sub { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(124, 58, 237, .14); }
+.page-account .acc-sub:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+.set-acc-link { opacity: .85; font-weight: 600; margin-top: 2px; }
+.set-page.page-account > h4.acc-sub:first-child { display: block; }
