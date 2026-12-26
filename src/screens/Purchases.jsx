@@ -4,19 +4,35 @@ import { sb } from '../lib/supabase.js';
 import { isPremium } from '../lib/plans.js';
 import { errMsg, fmt, fmtIso, todayIso } from '../lib/format.js';
 import { normName as normText } from '../lib/importProducts.js';
-import { Button, Card, Empty, ErrorText, Field, Icon, Segmented, useToast } from '../components/ui.jsx';
+import { Button, Card, Empty, ErrorText, Field, Icon, useToast, DateInput } from '../components/ui.jsx';
 
 // Onglet Achats (Premium, chef d'entreprise) : prix d'achat, achats fournisseurs, dépenses et bénéfice
 const CATEGORIES = ['Loyer', 'Transport', 'Salaires', 'Électricité et eau', 'Téléphone et internet', 'Publicité', 'Emballages', 'Autre'];
-const iso = (d) => d.toISOString().slice(0, 10);
-function periodRange(p) {
+const PERIODS = [
+  { id: 'today', label: "Aujourd'hui" },
+  { id: 'week', label: 'Cette semaine' },
+  { id: 'month', label: 'Ce mois-ci' },
+  { id: 'last', label: 'Le mois dernier' },
+  { id: 'year', label: 'Cette année' },
+  { id: 'custom', label: 'Choisir les dates…' },
+];
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+function periodRange(p, cFrom, cTo) {
   const now = new Date();
   const y = now.getFullYear();
   const m = now.getMonth();
-  if (p === 'last') return [iso(new Date(Date.UTC(y, m - 1, 1))), iso(new Date(Date.UTC(y, m, 0)))];
-  if (p === 'year') return [y + '-01-01', iso(now)];
-  if (p === '30') return [iso(new Date(now.getTime() - 29 * 864e5)), iso(now)];
-  return [iso(new Date(Date.UTC(y, m, 1))), iso(now)];
+  const today = iso(now);
+  if (p === 'today') return [today, today];
+  if (p === 'week') return [iso(new Date(y, m, now.getDate() - ((now.getDay() + 6) % 7))), today];
+  if (p === 'last') return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))];
+  if (p === 'year') return [y + '-01-01', today];
+  if (p === 'custom') {
+    const a = cFrom || today;
+    const b = cTo || today;
+    return a <= b ? [a, b] : [b, a];
+  }
+  return [iso(new Date(y, m, 1)), today];
 }
 const toInt = (v) => {
   const n = parseInt(String(v || '').replace(/[^\d]/g, ''), 10);
@@ -29,7 +45,9 @@ export function Purchases({ goPlan }) {
   const toast = useToast();
   const premium = isPremium(shop);
   const [period, setPeriod] = useState('month');
-  const [from, to] = periodRange(period);
+  const [cFrom, setCFrom] = useState(todayIso());
+  const [cTo, setCTo] = useState(todayIso());
+  const [from, to] = periodRange(period, cFrom, cTo);
   const [sum, setSum] = useState(null);
   const [buys, setBuys] = useState([]);
   const [exps, setExps] = useState([]);
@@ -79,19 +97,35 @@ export function Purchases({ goPlan }) {
 
   return (
     <div className="stack-lg">
-      <Segmented value={period} onChange={setPeriod} options={[
-        { id: 'month', label: 'Ce mois' }, { id: 'last', label: 'Mois dernier' }, { id: '30', label: '30 jours' }, { id: 'year', label: 'Année' },
-      ]} />
+      <div className="period-bar">
+        <label className="period-select">
+          <Icon name="clock" size={18} />
+          <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Période">
+            {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+          <Icon name="chevron" size={16} />
+        </label>
+        {period === 'custom' && (
+          <div className="period-dates">
+            <label><span>Du</span><DateInput value={cFrom} max={cTo || undefined} onChange={(e) => setCFrom(e.target.value)} /></label>
+            <label><span>Au</span><DateInput value={cTo} min={cFrom || undefined} onChange={(e) => setCTo(e.target.value)} /></label>
+          </div>
+        )}
+      </div>
+      <div className="pur-tabs" role="tablist" aria-label="Rubriques">
+        {[['summary', 'trend', 'Synthèse'], ['buy', 'cart', 'Achats'], ['exp', 'wallet', 'Dépenses']].map(([id, icon, label]) => (
+          <button type="button" role="tab" aria-selected={view === id} key={id} className={'pur-tab' + (view === id ? ' on' : '')} onClick={() => setView(id)}>
+            <Icon name={icon} size={20} /><span>{label}</span>
+          </button>
+        ))}
+      </div>
       <ErrorText>{err}</ErrorText>
-      <Segmented value={view} onChange={setView} options={[
-        { id: 'summary', label: 'Bénéfice' }, { id: 'buy', label: 'Achats' }, { id: 'exp', label: 'Dépenses' }, { id: 'cost', label: 'Prix d\'achat' },
-      ]} />
 
       {view === 'summary' && sum && (
         <>
           <div className="profit-grid">
             <div className="profit-box big">
-              <div className="muted small">Bénéfice net · du {fmtIso(from)} au {fmtIso(to)}</div>
+              <div className="muted small">Bénéfice net · {from === to ? 'le ' + fmtIso(from) : 'du ' + fmtIso(from) + ' au ' + fmtIso(to)}</div>
               <div className={'v ' + (net < 0 ? 'neg' : 'pos')}>{fmt(net)}</div>
               <div className="muted small">Ventes − coût des produits vendus − dépenses</div>
             </div>
@@ -105,7 +139,7 @@ export function Purchases({ goPlan }) {
           {missing.length > 0 && (
             <div className="note warn">
               {missing.length} produit(s) vendu(s) n'ont pas de prix d'achat ({fmt(sum.revenue_without_cost)} de ventes) : leur coût compte pour 0 et le bénéfice est surestimé.{' '}
-              <button type="button" className="link" onClick={() => setView('cost')}>Ajouter les prix d'achat</button>
+              <button type="button" className="link" onClick={() => setView('buy')}>Ajouter les prix d'achat</button>
             </div>
           )}
           {Object.keys(sum.by_category || {}).length > 0 && (
@@ -126,9 +160,13 @@ export function Purchases({ goPlan }) {
         </>
       )}
 
-      {view === 'buy' && <BuyTab products={products} buys={buys} onChanged={load} toast={toast} />}
+      {view === 'buy' && (
+        <>
+          <BuyTab products={products} buys={buys} onChanged={load} toast={toast} />
+          <CostTab products={products} costs={costs} missing={missing} onChanged={load} toast={toast} />
+        </>
+      )}
       {view === 'exp' && <ExpenseTab exps={exps} onChanged={load} toast={toast} />}
-      {view === 'cost' && <CostTab products={products} costs={costs} missing={missing} onChanged={load} toast={toast} />}
     </div>
   );
 }
@@ -195,7 +233,7 @@ function BuyTab({ products, buys, onChanged, toast }) {
           </div>
           <div className="grid2">
             <Field label="Fournisseur (facultatif)"><input value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Ex. Grossiste Sandaga" /></Field>
-            <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="Date"><DateInput value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           </div>
           {toInt(qty) > 0 && toInt(cost) >= 0 && <p className="muted small">Total : <b>{fmt(toInt(qty) * toInt(cost))}</b>{picked && picked.stock != null ? ' · le stock augmentera de ' + toInt(qty) : ''}</p>}
           <ErrorText>{err}</ErrorText>
@@ -255,7 +293,7 @@ function ExpenseTab({ exps, onChanged, toast }) {
           <Field label="Détail (facultatif)"><input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ex. Loyer de décembre" /></Field>
           <div className="grid2">
             <Field label="Montant"><input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Ex. 50000" /></Field>
-            <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="Date"><DateInput value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           </div>
           <ErrorText>{err}</ErrorText>
           <Button variant="primary" block icon="plus" busy={busy} onClick={add}>Enregistrer la dépense</Button>

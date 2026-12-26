@@ -5,7 +5,7 @@ import { TrashList } from '../components/Trash.jsx';
 import { normName as normText, parseNum, parseProducts, planImport, readTable } from '../lib/importProducts.js';
 import { sb } from '../lib/supabase.js';
 import { DAY, PAYMENTS, errMsg, fmtTime, fmt, fmtDate, fmtIso, normPhone, plural, prettyPhone, todayIso, waLink } from '../lib/format.js';
-import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast } from '../components/ui.jsx';
+import { Button, Card, Empty, ErrorText, Field, Icon, Pill, Segmented, useToast, DateInput } from '../components/ui.jsx';
 import { Bubbles } from '../components/FeedbackChat.jsx';
 import { notify } from '../lib/notify.js';
 import { useBackLayer } from '../lib/backstack.js';
@@ -132,7 +132,7 @@ function DaysAdmin({ shop, plan, setPlan }) {
       <h4 className="sub">{plan.plan === 'trial' ? "Durée de l'essai" : "Durée de l'abonnement"}</h4>
       <div className="days-row">{[-7, -1, 1, 7].map(step)}</div>
       <div className="days-row">
-        <input type="date" value={date} min={isoDay(yesterday)} onChange={(e) => setDate(e.target.value)} aria-label="Date de fin" />
+        <DateInput value={date} min={isoDay(yesterday)} onChange={(e) => setDate(e.target.value)} aria-label="Date de fin" />
         <Button small variant="primary" busy={busy === 'date'} disabled={!!busy || !date || date === plan.plan_until} onClick={() => apply(date, 'date')}>Fixer la fin</Button>
       </div>
       <ErrorText>{err}</ErrorText>
@@ -697,7 +697,7 @@ function Leads() {
           </div>
           <div className="grid2">
             <Field label="Ville / quartier"><input value={f.city} onChange={set('city')} placeholder="Ex. Dakar, Médina" /></Field>
-            <Field label="Date de relance"><input type="date" value={f.follow_up || ''} onChange={set('follow_up')} /></Field>
+            <Field label="Date de relance"><DateInput value={f.follow_up || ''} onChange={set('follow_up')} /></Field>
           </div>
           <Field label="Étape">
             <select value={f.status} onChange={set('status')}>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
 import { DAY, PAYMENTS, dayKey, dayLabel, errMsg, fmt, fmtDate, fmtIso, fmtTime, plural, receiptNo, todayIso } from '../lib/format.js';
 import { remainingOf } from '../lib/clients.js';
-import { Button, Card, CountUp, Empty, ErrorText, Icon, PasswordInput, PayDot, Pill, Segmented, useToast } from '../components/ui.jsx';
+import { Button, Card, CountUp, Empty, ErrorText, Icon, PasswordInput, PayDot, Pill, Segmented, useToast, DateInput } from '../components/ui.jsx';
 import { sb } from '../lib/supabase.js';
 import { fmtTel, telNorm, telValid } from '../lib/phone.js';
 import { ActionMenu, PressRow, confirmAll } from '../components/LongPress.jsx';
@@ -378,8 +378,8 @@ export function Summary({ openReceipt }) {
         )}
         {period === 'custom' && (
           <div className="period-dates">
-            <label><span>Du</span><input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label><span>Au</span><input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+            <label><span>Du</span><DateInput value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label><span>Au</span><DateInput value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
           </div>
         )}
       </div>

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShop } from '../lib/store.jsx';
+import { sb } from '../lib/supabase.js';
+import { isPremium } from '../lib/plans.js';
 import { errMsg, fmt, fmtDate, fmtTime, imageToDataUrl, plural } from '../lib/format.js';
 import { Button, Card, Empty, ErrorText, Field, Icon, Thumb, useToast } from '../components/ui.jsx';
 import { Scanner } from '../components/Scanner.jsx';
@@ -8,11 +10,20 @@ import { exportProducts } from '../lib/exports.js';
 import { normName as normText } from '../lib/importProducts.js';
 
 const MOVE_LABEL = { initial: 'Stock initial', vente: 'Vente', reassort: 'Réapprovisionnement', annulation: 'Annulation', correction: 'Correction', transfert: 'Transfert' };
-const blank = { name: '', price: '', barcode: '', stock: '', photo: '' };
+const blank = { name: '', price: '', barcode: '', stock: '', photo: '', cost: '' };
 
 export function Products() {
   const { products, moves, actions, shop, me, staff } = useShop();
   const isStaff = !!(me && me.role === 'staff');
+  // Prix d'achat : chef d'entreprise avec Premium (les collaborateurs ne le voient pas)
+  const canCost = !isStaff && isPremium(shop);
+  const [costs, setCosts] = useState({});
+  const loadCosts = useCallback(async () => {
+    if (!canCost) return;
+    const { data, error } = await sb.from('product_costs').select('product_id, cost');
+    if (!error && data) setCosts(Object.fromEntries(data.map((r) => [r.product_id, r.cost])));
+  }, [canCost]);
+  useEffect(() => { loadCosts(); }, [loadCosts]);
   const sellers = (staff || []).filter((x) => x.active !== false && x.user_id);
   const [tr, setTr] = useState({ product: '', seller: '', qty: '' });
   const [trErr, setTrErr] = useState('');
@@ -78,7 +89,7 @@ export function Products() {
   }
   function edit(p) {
     setEditing(p);
-    setF({ name: p.name, price: String(p.price), barcode: p.barcode || '', stock: p.stock == null ? '' : String(p.own_stock ?? p.stock), photo: p.photo || '' });
+    setF({ name: p.name, price: String(p.price), barcode: p.barcode || '', stock: p.stock == null ? '' : String(p.own_stock ?? p.stock), photo: p.photo || '', cost: costs[p.id] == null ? '' : String(costs[p.id]) });
     setErr('');
     window.scrollTo(0, 0);
   }
@@ -108,6 +119,9 @@ export function Products() {
     if (!name) return setErr('Saisissez le nom du produit.');
     if (!(price > 0)) return setErr('Saisissez un prix supérieur à 0.');
     if (stock !== null && (isNaN(stock) || stock < 0)) return setErr('Le stock doit être un nombre positif, ou vide pour un stock illimité.');
+    const costTxt = String(f.cost || '').trim();
+    const cost = costTxt === '' ? null : parseInt(costTxt, 10);
+    if (canCost && cost !== null && (isNaN(cost) || cost < 0)) return setErr('Le prix d\'achat doit être un nombre positif, ou vide.');
     if (barcode) {
       const dup = products.find((p) => p.barcode === barcode && (!editing || p.id !== editing.id));
       if (dup) return setErr('Ce code-barres est déjà utilisé par « ' + dup.name + ' ».');
@@ -116,13 +130,19 @@ export function Products() {
     setErr('');
     try {
       const data = { name, price, barcode, stock, photo: f.photo };
+      let id = editing && editing.id;
       if (editing) {
         await actions.updateProduct(editing.id, data, stock !== (editing.stock == null ? null : (editing.own_stock ?? editing.stock)));
-        toast('Produit modifié');
       } else {
-        await actions.addProduct(data);
-        toast('Produit ajouté');
+        const row = await actions.addProduct(data);
+        id = row && row.id;
       }
+      if (canCost && id && cost !== (costs[id] == null ? null : costs[id])) {
+        const { error } = await sb.rpc('set_product_cost', { p_product: id, p_cost: cost });
+        if (error) throw error;
+        await loadCosts();
+      }
+      toast(editing ? 'Produit modifié' : 'Produit ajouté');
       reset();
     } catch (e) {
       setErr(errMsg(e));
@@ -173,6 +193,13 @@ export function Products() {
                 <input type="number" inputMode="numeric" min="0" step="1" value={f.stock} onChange={set('stock')} placeholder="Illimité" />
               </label>
             </div>
+            {canCost && (
+              <label className="lf">
+                <span>Prix d'achat (FCFA)</span>
+                <input type="number" inputMode="numeric" min="0" step="50" value={f.cost} onChange={set('cost')} placeholder="Ex. 1000" aria-label="Prix d'achat en FCFA" />
+                {parseInt(f.cost, 10) >= 0 && parseInt(f.price, 10) > 0 && <small className="muted">Marge : {fmt(parseInt(f.price, 10) - parseInt(f.cost, 10))} ({Math.round(((parseInt(f.price, 10) - parseInt(f.cost, 10)) / parseInt(f.price, 10)) * 100)} %) · visible par vous seul</small>}
+              </label>
+            )}
             <label className="lf">
               <span>Code-barres (facultatif)</span>
               <input value={f.barcode} onChange={set('barcode')} inputMode="numeric" placeholder="Ex. 6111000000011" autoComplete="off" />

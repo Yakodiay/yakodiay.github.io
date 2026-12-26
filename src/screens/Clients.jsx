@@ -4,7 +4,7 @@ import {
   DELIVERY, PAYMENTS, capFirst, capName, normPhone, deliveryOf, errMsg, fillMessage, fmt, fmtDate, fmtIso, fmtTime, liveItems, liveQty, plural, prettyPhone, receiptNo, todayIso,
 } from '../lib/format.js';
 import { customerStats, prospectAlert, remainingOf, zonesOf } from '../lib/clients.js';
-import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Pill, RelanceButton, SaveButton, Segmented, WhatsAppComposer, useToast } from '../components/ui.jsx';
+import { Button, Card, Empty, ErrorText, Field, Icon, PayPicker, Pill, RelanceButton, SaveButton, Segmented, WhatsAppComposer, useToast, DateInput } from '../components/ui.jsx';
 import { canPickContacts, parseVcf, pickContacts, saveContacts } from '../lib/contacts.js';
 import { DictateButton, DictateChain, VoiceNote } from '../components/Voice.jsx';
 import { CancelItems } from '../components/CancelItems.jsx';
@@ -309,7 +309,7 @@ function ClientDetail({ client, onBack, openReceipt }) {
           <DictateButton label="Dicter une note" onText={(t) => setNotes((n) => (n ? n + ' ' : '') + t)} />
         </div>
       </Field>
-      <Field label="Date de relance"><input type="date" value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>
+      <Field label="Date de relance"><DateInput value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>
       <ErrorText>{err}</ErrorText>
       <SaveButton saved={savedSnap === snap} busy={busy} onClick={save} savedLabel="Fiche enregistrée">Enregistrer la fiche</SaveButton>
 
@@ -551,7 +551,7 @@ function ProspectForm({ onDone }) {
           <DictateButton label="Dicter une note" onText={(t) => setF((x) => ({ ...x, notes: (x.notes ? x.notes + ' ' : '') + t }))} />
         </div>
       </Field>
-      <Field label="Date de relance"><input type="date" value={f.follow_up} onChange={set('follow_up')} /></Field>
+      <Field label="Date de relance"><DateInput value={f.follow_up} onChange={set('follow_up')} /></Field>
       <ErrorText>{err}</ErrorText>
       <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer le prospect</Button>
     </div>
@@ -615,7 +615,7 @@ function ProspectDetail({ p, onBack, goSell }) {
           <DictateButton label="Dicter une note" onText={(t) => setNotes((n) => (n ? n + ' ' : '') + t)} />
         </div>
       </Field>
-      <Field label="Date de relance"><input type="date" value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>
+      <Field label="Date de relance"><DateInput value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>
       <ErrorText>{err}</ErrorText>
       <div className="stack">
         <SaveButton saved={pSavedSnap === pSnap} onClick={save} savedLabel="Fiche enregistrée">Enregistrer</SaveButton>
