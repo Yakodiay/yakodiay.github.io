@@ -670,8 +670,6 @@ function Settings({ onClose, unread, startPage, reqCount }) {
   const PAGES = {
     plan: { title: 'Mon abonnement', icon: 'star', color: 'orange' },
     vitrine: { title: 'Ma vitrine en ligne', icon: 'store', color: 'pink' },
-    shop: { title: 'Ma boutique', icon: 'store', color: 'blue' },
-    brand: { title: 'Facture et logo', icon: 'image', color: 'indigo' },
     messages: { title: 'Messages WhatsApp', icon: 'chat', color: 'green' },
     notif: { title: 'Notifications', icon: 'bell', color: 'red' },
     alerts: { title: 'Alertes clients', icon: 'clock', color: 'violet' },
@@ -712,18 +710,6 @@ function Settings({ onClose, unread, startPage, reqCount }) {
           }}>
           {page === 'plan' && <PlanCard />}
           {page === 'vitrine' && <VitrineSettings />}
-          {page === 'brand' && <BrandSettings onPlan={() => setPage('plan')} />}
-          {page === 'shop' && (
-            <>
-              <p className="muted small">Ces informations sont affichées sur vos reçus.</p>
-              <Field label="Nom de l'entreprise" hint="C'est aussi le nom à saisir pour vous connecter, vous et vos collaborateurs."><input value={f.company} onChange={set('company')} maxLength={80} /></Field>
-              <Field label="Votre nom (chef d'entreprise)" hint="Il apparaît comme vendeur sur les reçus de vos ventes."><input value={f.owner_name} onChange={set('owner_name')} placeholder="Ex. Aminata Diallo" autoComplete="name" /></Field>
-              <Field label="Téléphone"><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="Ex. 77 123 45 67" /></Field>
-              <Field label="Adresse"><input value={f.address} onChange={set('address')} placeholder="Ex. Marché Sandaga, Dakar" /></Field>
-              <Field label="Message en bas du reçu"><input value={f.receipt_note} onChange={set('receipt_note')} /></Field>
-              {saveBtn}
-            </>
-          )}
           {page === 'messages' && (
             <>
               <p className="muted small">
@@ -774,7 +760,22 @@ function Settings({ onClose, unread, startPage, reqCount }) {
           )}
           {page === 'account' && (
             <>
-              <AccountSettings onEditShop={() => setPage('shop')} />
+              {!isStaff && (
+                <>
+                  <h4 className="sub acc-sub">Mes coordonnées</h4>
+              <p className="muted small">Ces informations sont affichées sur vos reçus.</p>
+              <Field label="Nom de l'entreprise" hint="C'est aussi le nom à saisir pour vous connecter, vous et vos collaborateurs."><input value={f.company} onChange={set('company')} maxLength={80} /></Field>
+              <Field label="Votre nom (chef d'entreprise)" hint="Il apparaît comme vendeur sur les reçus de vos ventes."><input value={f.owner_name} onChange={set('owner_name')} placeholder="Ex. Aminata Diallo" autoComplete="name" /></Field>
+              <Field label="Téléphone"><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="Ex. 77 123 45 67" /></Field>
+              <Field label="Adresse"><input value={f.address} onChange={set('address')} placeholder="Ex. Marché Sandaga, Dakar" /></Field>
+              <Field label="Message en bas du reçu"><input value={f.receipt_note} onChange={set('receipt_note')} /></Field>
+              {saveBtn}
+                  <h4 className="sub acc-sub">Facture et logo</h4>
+                  <BrandSettings onPlan={() => setPage('plan')} />
+                  <h4 className="sub acc-sub">Connexion</h4>
+                </>
+              )}
+              <AccountSettings />
               <Button block icon="logout" onClick={() => sb.auth.signOut()}>Se déconnecter</Button>
             </>
           )}
@@ -822,6 +823,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
           <span className="set-pinfo">
             <b data-notr>{isStaff ? me.staffName : (shop && shop.company) || 'Ma boutique'}</b>
             <small data-notr>{isStaff ? 'Employé · ' + ((shop && shop.company) || '') : isTelEmail(email) ? fmtTel(email) : showMail ? email : maskMail(email)}</small>
+            <small className="set-acc-link">Mon compte</small>
           </span>
           <span className="set-chev"><Icon name="chevron" size={18} /></span>
         </button>
@@ -848,8 +850,6 @@ function Settings({ onClose, unread, startPage, reqCount }) {
         </div>
       )}
       <div className="set-group">
-        {!isStaff && <Row id="shop" value={shop && shop.company ? <span data-notr>{shop.company}</span> : null} />}
-        {!isStaff && <Row id="brand" value={isPremium(shop) ? null : 'Premium'} />}
         {!isStaff && <Row id="team" value={reqCount ? <span className="set-badge">{reqCount}</span> : null}>Équipe et collaborateurs</Row>}
         {!isStaff && <Row id="messages" />}
         <Row id="notif" value={notifOn ? 'Oui' : 'Non'} />
@@ -864,7 +864,6 @@ function Settings({ onClose, unread, startPage, reqCount }) {
         <Row id="avis" value={unread ? unread + ' nouveau' + (unread > 1 ? 'x' : '') : null}>Votre avis sur Yaltris</Row>
       </div>
       <div className="set-group">
-        <Row id="account" />
         <Row id="help" />
       </div>
       <div className="set-group">
