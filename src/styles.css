@@ -1230,3 +1230,16 @@ body.has-install-banner { padding-bottom: 190px; }
 .cost-row input { width: 110px; text-align: right; }
 .pform { display: grid; gap: 8px; }
 .pform .grid2 { gap: 8px; }
+
+/* Gold : bientôt disponible */
+.plan-box.gold { border-color: rgba(201, 154, 46, .55); background: linear-gradient(135deg, #fffdf6, #fff6dc); }
+.plan-box.gold .plan-name svg { color: #b07d00; }
+.soon-pill { margin-left: auto; font-size: 11px; font-weight: 700; color: #6b4a00; background: #f2c14e; border-radius: 99px; padding: 3px 8px; font-style: normal; }
+.plan-box.gold .muted.small { margin: 0; }
+
+/* Livraison dans le panier */
+.fee-row .grow > div:first-child { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.fee-input { display: flex; align-items: center; gap: 4px; }
+.fee-input input { width: 92px; text-align: right; }
+.fee-input em { font-style: normal; color: var(--muted); font-weight: 600; }
+.fee-add { margin-top: 8px; }
