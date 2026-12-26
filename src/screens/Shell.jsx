@@ -10,7 +10,7 @@ import { fmtTel, isTelEmail } from '../lib/phone.js';
 import { PhoneForm } from './Login.jsx';
 import { Purchases } from './Purchases.jsx';
 import { UpdateButton } from '../components/AppBanners.jsx';
-import { PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink } from '../lib/plans.js';
+import { GOLD_PRICE, PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
@@ -465,6 +465,19 @@ function PlanCardOwner() {
         <div className="plan-price"><strong>{fmt(PREMIUM_PRICE)}</strong><span>par mois</span></div>
         <a className="btn primary block wave-btn" href={waveLink(PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer" onClick={() => markWave('premium', PREMIUM_PRICE, '')}><Icon name="phone" size={18} /> Payer {fmt(PREMIUM_PRICE)} avec Wave</a>
         <a className="btn block" href={link('Premium', PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer"><Icon name="store" size={18} /> Envoyer la capture : Premium</a>
+      </div>
+      <div className="plan-box gold">
+        <div className="plan-name"><Icon name="star" size={18} /> Gold <span className="soon-pill">Bientôt disponible</span></div>
+        <ul className="plan-list">
+          <li><Icon name="check" size={16} /> Tout le forfait Premium</li>
+          <li><Icon name="check" size={16} /> Jusqu'à 3 boutiques sur le même compte, chacune avec son stock et ses clients</li>
+          <li><Icon name="check" size={16} /> Un même panier avec des produits de plusieurs boutiques</li>
+          <li><Icon name="check" size={16} /> Collaborateurs partagés : vous choisissez leurs boutiques</li>
+          <li><Icon name="check" size={16} /> Vue d'ensemble des ventes et du bénéfice de toutes vos boutiques</li>
+        </ul>
+        <div className="plan-price"><strong>{fmt(GOLD_PRICE)}</strong><span>par mois</span></div>
+        <a className="btn block" href={waLink(PRO_WHATSAPP, 'Bonjour, je suis intéressé(e) par l\'abonnement Gold Yaltris (plusieurs boutiques, ' + fmt(GOLD_PRICE) + ' par mois). Boutique : ' + ((shop && shop.company) || '') + '. Prévenez-moi dès qu\'il sera disponible.')} target="_blank" rel="noopener noreferrer"><Icon name="chat" size={18} /> Je suis intéressé(e)</a>
+        <p className="muted small">Pas encore payable : nous vous prévenons dès son lancement.</p>
       </div>
       <div className="pay-how">
         <b><Icon name="phone" size={16} /> Comment payer</b>
