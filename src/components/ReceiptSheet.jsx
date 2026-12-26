@@ -39,6 +39,7 @@ export function ReceiptSheet({ sale: initial, onClose }) {
       '🧾 *' + ((shop && shop.company) || 'Reçu') + '* · ' + receiptNo(sale) + ' · ' + fmtDate(sale.created_at),
       ...lines,
     ];
+    if (sale.delivery_fee > 0) parts.push('Livraison : ' + fmt(sale.delivery_fee));
     if (sale.discount > 0) parts.push('Remise : − ' + fmt(sale.discount));
     if (sale.goodwill > 0) parts.push('Geste commercial : − ' + fmt(sale.goodwill));
     parts.push('*Total : ' + fmt(sale.total) + '* (' + paymentLabel(sale.payment_method) + ')');
@@ -47,7 +48,7 @@ export function ReceiptSheet({ sale: initial, onClose }) {
   }
   // Le reçu PDF est préparé et mis en ligne dès l'ouverture : un seul bouton l'envoie au client.
   const canSend = !sale.pending && !cancelled && !!sale.customer_phone;
-  const version = [sale.id, sale.total, sale.discount, sale.goodwill, sale.status, rest].join('|');
+  const version = [sale.id, sale.total, sale.discount, sale.delivery_fee, sale.goodwill, sale.status, rest].join('|');
   const [pdfUrl, setPdfUrl] = useState('');
   const [pdfState, setPdfState] = useState('idle');
   useEffect(() => {
@@ -165,9 +166,10 @@ export function ReceiptSheet({ sale: initial, onClose }) {
             );
           })}
         </div>
-        {!cancelled && (sale.discount > 0 || sale.goodwill > 0) && (
+        {!cancelled && (sale.discount > 0 || sale.goodwill > 0 || sale.delivery_fee > 0) && (
           <div className="subtotals">
-            <div><span>Sous-total</span><span>{fmt(sale.total + (sale.discount || 0) + (sale.goodwill || 0))}</span></div>
+            <div><span>Sous-total</span><span>{fmt(sale.total + (sale.discount || 0) + (sale.goodwill || 0) - (sale.delivery_fee || 0))}</span></div>
+            {sale.delivery_fee > 0 && <div><span>Livraison</span><span>+ {fmt(sale.delivery_fee)}</span></div>}
             {sale.discount > 0 && <div className="disc"><span>Remise</span><span>− {fmt(sale.discount)}</span></div>}
             {sale.goodwill > 0 && <div className="disc"><span>Geste commercial{sale.goodwill_note ? ' (' + sale.goodwill_note + ')' : ''}</span><span>− {fmt(sale.goodwill)}</span></div>}
           </div>
