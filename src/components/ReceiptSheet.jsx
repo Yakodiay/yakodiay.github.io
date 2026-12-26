@@ -202,7 +202,7 @@ export function ReceiptSheet({ sale: initial, onClose }) {
       )}
       {isInv && (
         <>
-          {!(shop && (shop.logo || shop.ninea)) && <p className="muted small center">Astuce : ajoutez votre logo, NINEA, RCCM et signature dans Réglages → Facture et logo.</p>}
+          {!(shop && (shop.logo || shop.ninea)) && <p className="muted small center">Astuce : ajoutez votre logo, NINEA, RCCM et signature dans Réglages → Mon compte (en haut).</p>}
           {sale.customer_phone ? (
             <button className="btn whatsapp block" onClick={sendInvoice} disabled={inv.state !== 'ready' || !inv.url}>
               {inv.state === 'busy' ? <><span className="spinner" /> Préparation de la facture…</> : <><Icon name="chat" size={18} /> Envoyer la facture à {prettyPhone(sale.customer_phone)}</>}
