@@ -1243,3 +1243,5 @@ body.has-install-banner { padding-bottom: 190px; }
 .fee-input input { width: 92px; text-align: right; }
 .fee-input em { font-style: normal; color: var(--muted); font-weight: 600; }
 .fee-add { margin-top: 8px; }
+.fee-track { background: #f5f3ff; border-radius: 14px; padding: 8px 12px; margin-top: 6px; display: flex; flex-direction: column; gap: 8px; }
+.fee-track { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 2px 24px; }
