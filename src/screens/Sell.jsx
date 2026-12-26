@@ -35,6 +35,8 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   const [dueDays, setDueDays] = useState('30');
   const [deposit, setDeposit] = useState('');
   const [discount, setDiscount] = useState('');
+  const [feeOn, setFeeOn] = useState(false);
+  const [fee, setFee] = useState('');
   const [delivery, setDelivery] = useState(false);
   const [zone, setZone] = useState('');
   const [address, setAddress] = useState('');
@@ -85,7 +87,8 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   const subtotal = lines.reduce((s, l) => s + l.sub, 0);
   const discRaw = Math.max(0, parseInt(discount, 10) || 0);
   const disc = Math.min(discRaw, subtotal);
-  const total = subtotal - disc;
+  const feeVal = feeOn ? Math.max(0, Math.min(1000000, parseInt(fee, 10) || 0)) : 0;
+  const total = subtotal - disc + feeVal;
   const count = lines.reduce((s, l) => s + l.qty, 0);
 
   function add(p) {
@@ -198,6 +201,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       zone: zone.trim(),
       address: address.trim(),
       discount: disc,
+      deliveryFee: feeVal,
     };
     setBusy(true);
     try {
@@ -209,6 +213,8 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       setPayment('especes');
       setDeposit('');
       setDiscount('');
+      setFeeOn(false);
+      setFee('');
       setDelivery(false);
       setZone('');
       setAddress('');
@@ -370,14 +376,33 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
               </div>
             )}
 
-            <label className="check">
-              <input type="checkbox" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />
-              <span><b>À livrer</b> : suivre cette commande (validée, en livraison, livrée)</span>
-            </label>
-            {delivery && (
-              <Field label="Zone / quartier de livraison">
-                <input value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Ex. Médina" list="zones-list" />
-              </Field>
+            {lines.length > 0 && (feeOn ? (
+              <div className="row fee-row">
+                <div className="grow">
+                  <div><Icon name="truck" size={16} /> Livraison</div>
+                  <div className="muted small">Ajoutée au total de la vente</div>
+                </div>
+                <label className="fee-input">
+                  <input type="number" inputMode="numeric" min="0" step="1" value={fee} onChange={(e) => { setFee(e.target.value); setErr(''); }} placeholder="0" aria-label="Prix de la livraison en FCFA" autoFocus />
+                  <em>F</em>
+                </label>
+                <button className="rm" onClick={() => { setFeeOn(false); setFee(''); setDelivery(false); }} aria-label="Retirer la livraison"><Icon name="trash" size={16} /></button>
+              </div>
+            ) : (
+              <button type="button" className="btn small block fee-add" onClick={() => setFeeOn(true)}><Icon name="plus" size={16} /> Ajouter la livraison</button>
+            ))}
+            {lines.length > 0 && feeOn && (
+              <div className="fee-track">
+                <label className="check">
+                  <input type="checkbox" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />
+                  <span><b>Suivre la livraison</b> : validée, en livraison, livrée</span>
+                </label>
+                {delivery && (
+                  <Field label="Zone / quartier de livraison">
+                    <input value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Ex. Médina" list="zones-list" />
+                  </Field>
+                )}
+              </div>
             )}
             <datalist id="zones-list">{zones.map((z) => <option key={z} value={z} />)}</datalist>
             <div className="discount-row">
@@ -385,10 +410,11 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
               <input type="number" inputMode="numeric" min="0" step="1" value={discount} onChange={(e) => { setDiscount(e.target.value); setErr(''); }} placeholder="0" aria-label="Montant de la remise en FCFA" />
               <em>FCFA</em>
             </div>
-            {disc > 0 && (
+            {(disc > 0 || feeVal > 0) && (
               <div className="subtotals">
                 <div><span>Sous-total</span><span>{fmt(subtotal)}</span></div>
-                <div className="disc"><span>Remise</span><span>− {fmt(disc)}</span></div>
+                {disc > 0 && <div className="disc"><span>Remise</span><span>− {fmt(disc)}</span></div>}
+                {feeVal > 0 && <div><span>Livraison</span><span>+ {fmt(feeVal)}</span></div>}
               </div>
             )}
             <div className="total"><span>Total</span><span>{fmt(total)}</span></div>
