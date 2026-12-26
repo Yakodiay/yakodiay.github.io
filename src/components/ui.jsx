@@ -43,6 +43,7 @@ const PATHS = {
   cash: 'M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 12h.01M18 12h.01',
   card: 'M2 5h20v14H2zM2 10h20M6 15h4',
   clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
+  calendar: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',
   contact: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
   globe: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z',
   tag: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01',
@@ -335,4 +336,16 @@ export function confetti() {
   }
   document.body.appendChild(box);
   setTimeout(() => box.remove(), 2200);
+}
+
+// Champ date affiché en jour/mois/année quel que soit le réglage du téléphone
+export function DateInput({ value, onChange, min, max, className = '', ...rest }) {
+  const shown = value ? value.split('-').reverse().join('/') : 'jj/mm/aaaa';
+  return (
+    <span className={'date-input ' + className}>
+      <span className={'date-text' + (value ? '' : ' empty')} aria-hidden="true">{shown}</span>
+      <Icon name="calendar" size={18} />
+      <input type="date" value={value || ''} min={min} max={max} onChange={onChange} {...rest} />
+    </span>
+  );
 }
