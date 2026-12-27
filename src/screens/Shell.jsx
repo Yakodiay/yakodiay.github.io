@@ -114,13 +114,20 @@ function BrandSettings({ onPlan }) {
   );
 }
 
-// Invitation à activer les notifications (une fois, tant qu'elles ne sont ni acceptées ni refusées)
+// Invitation à activer les notifications : revient 7 jours après « Plus tard »
+const NOTIF_AGAIN_MS = 7 * 864e5;
+const askedRecently = (key) => { try { const t = Number(localStorage.getItem(key) || 0); return t > 0 && Date.now() - t < NOTIF_AGAIN_MS; } catch { return true; } };
 function NotifAsk() {
-  const [show, setShow] = useState(() => {
-    try { return notifSupported() && notifPermission() === 'default' && !localStorage.getItem('yak-notif-ask'); } catch { return false; }
+  const [mode, setMode] = useState(() => {
+    try {
+      if (notifSupported()) return notifPermission() === 'default' && !askedRecently('yak-notif-ask') ? 'ask' : null;
+      // iPhone sans l'appli installée : la bannière d'installation explique qu'il faut l'installer pour les notifications
+
+    } catch { /* ignoré */ }
+    return null;
   });
-  if (!show) return null;
-  const close = () => { try { localStorage.setItem('yak-notif-ask', String(Date.now())); } catch { /* ignoré */ } setShow(false); };
+  if (!mode) return null;
+  const close = () => { try { localStorage.setItem('yak-notif-ask', String(Date.now())); } catch { /* ignoré */ } setMode(null); };
   async function yes() {
     const r = await askPermission();
     if (r === 'granted') { setPrefs({ ...getPrefs(), on: true }); window.dispatchEvent(new Event('yak-notif')); await syncPush(sb); notify('messages', 'welcome-push', 'Notifications activées ✓', 'Vous serez prévenu des messages de Yaltris, même appli fermée.', true); }
