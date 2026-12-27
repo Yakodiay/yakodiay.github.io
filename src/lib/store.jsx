@@ -24,6 +24,8 @@ function saleExtras(x = {}) {
     ...(x.discount > 0 ? { p_discount: Math.round(x.discount) } : {}),
     // envoyé seulement s'il y a des frais de livraison
     ...(x.deliveryFee > 0 ? { p_delivery_fee: Math.round(x.deliveryFee) } : {}),
+    // envoyé seulement si le chef d'entreprise a changé la date de la vente
+    ...(x.saleDate ? { p_sale_date: x.saleDate } : {}),
   };
 }
 
@@ -283,7 +285,9 @@ export function ShopProvider({ user, children }) {
             client_ref,
             id: client_ref,
             number: null,
-            created_at: new Date().toISOString(),
+            created_at: extras.saleDate ? new Date(extras.saleDate + 'T' + new Date().toTimeString().slice(0, 8)).toISOString() : new Date().toISOString(),
+            entered_at: new Date().toISOString(),
+            date_changed: !!extras.saleDate,
             customer_name: customerName,
             customer_phone: normPhone(customerPhone) || null,
             staff_id: staff ? staff.id : null,

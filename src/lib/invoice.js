@@ -1,4 +1,4 @@
-import { fmt, fmtDate, fmtIso, paymentLabel, prettyPhone, receiptNo } from './format.js';
+import { fmt, fmtDate, fmtIso, fmtTime, paymentLabel, prettyPhone, receiptNo } from './format.js';
 
 // Les polices standard du PDF ne connaissent que l'alphabet latin
 const clean = (s) =>
@@ -73,7 +73,9 @@ export async function buildInvoicePdf(sale, shop, invoiceNo) {
   right('N° ' + invoiceNo, W - M, y - 34, 11, bold, brand);
   right('Date : ' + fmtDate(sale.created_at), W - M, y - 49, 9, font, muted);
   right('Reçu lié : ' + receiptNo(sale), W - M, y - 61, 9, font, muted);
-  y = Math.min(ly, y - 74) - 14;
+  const entered = sale.date_changed && sale.entered_at;
+  if (entered) right('Saisie le ' + fmtDate(sale.entered_at) + ' à ' + fmtTime(sale.entered_at), W - M, y - 73, 8, font, muted);
+  y = Math.min(ly, y - (entered ? 86 : 74)) - 14;
 
   // Client
   page.drawRectangle({ x: M, y: y - 52, width: W - 2 * M, height: 52, color: rgb(0.97, 0.96, 0.99), borderColor: line, borderWidth: 0.6 });

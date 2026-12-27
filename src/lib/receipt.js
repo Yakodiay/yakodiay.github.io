@@ -63,6 +63,7 @@ export async function buildReceiptPdf(sale, shop) {
   y -= 13;
   text(fmtDate(sale.created_at) + ' à ' + fmtTime(sale.created_at), M, 8, font, muted);
   y -= 12;
+  if (sale.date_changed && sale.entered_at) { text('Saisie le ' + fmtDate(sale.entered_at) + ' à ' + fmtTime(sale.entered_at), M, 7, font, muted); y -= 11; }
   text('Client : ' + sale.customer_name + (sale.customer_phone ? ' - ' + prettyPhone(sale.customer_phone) : ''), M, 8, font, muted);
   y -= 12;
   text('Vendeur : ' + (sale.staff_name || (shop && shop.owner_name) || "Chef d'entreprise"), M, 8, font, muted); y -= 12;
