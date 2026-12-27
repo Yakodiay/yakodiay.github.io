@@ -68,11 +68,14 @@ export function InstallBanner({ loggedIn }) {
         ) : steps || (isIOS() && !prompt) ? (
           <div className="small">
             {isIOS() ? (
+              <>
               <ol className="install-steps">
                 <li>Touchez le bouton <b>Partager</b> <span aria-hidden="true">⎋</span> en bas de Safari.</li>
                 <li>Choisissez <b>« Sur l'écran d'accueil »</b>.</li>
                 <li>Touchez <b>Ajouter</b> : l'icône Yaltris apparaît sur votre écran.</li>
               </ol>
+              <div className="muted small">C'est aussi indispensable sur iPhone pour recevoir les notifications de Yaltris : ouvrez ensuite l'appli depuis sa nouvelle icône.</div>
+              </>
             ) : (
               <ol className="install-steps">
                 <li>Touchez le menu <b>⋮</b> en haut à droite de Chrome.</li>
