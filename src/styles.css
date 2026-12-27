@@ -1267,3 +1267,13 @@ body.has-install-banner { padding-bottom: 190px; }
 .notif-ask .grow { flex: 1 1 200px; min-width: 0; line-height: 1.4; }
 .notif-ask .btn, .notif-ask .link { width: auto; flex: none; }
 .notif-ask .link { padding: 8px 6px; }
+
+/* Date de la vente (chef d'entreprise) */
+.sale-date{display:flex;flex-direction:column;gap:6px;margin:4px 0 14px;padding:12px 14px;border:1px solid #e7e2f5;border-radius:14px;background:#faf8ff}
+.sale-date label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600;color:#1b1338}
+.sale-date .date-input{max-width:170px;flex:none}
+.sale-date-note{font-size:12.5px;line-height:1.4;color:#5b4b9a}
+.sale-date-note.muted{color:#6b6880}
+.sale-date-note .link{width:auto;display:inline;padding:0;font-size:12.5px}
+.receipt-when{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px}
+.receipt-head .small{font-size:12px}
