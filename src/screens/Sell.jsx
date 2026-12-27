@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShop } from '../lib/store.jsx';
 import { zonesOf } from '../lib/clients.js';
-import { PAYMENTS, capFirst, capName, errMsg, fmt, plural } from '../lib/format.js';
-import { Button, ErrorText, Field, Icon, PayPicker, Sheet, Thumb, confetti, useToast } from '../components/ui.jsx';
+import { PAYMENTS, capFirst, capName, errMsg, fmt, fmtIso, plural, todayIso } from '../lib/format.js';
+import { Button, DateInput, ErrorText, Field, Icon, PayPicker, Sheet, Thumb, confetti, useToast } from '../components/ui.jsx';
 import { Shortcut } from '../components/Illus.jsx';
 import { Scanner } from '../components/Scanner.jsx';
 import { DictateButton } from '../components/Voice.jsx';
@@ -21,6 +21,8 @@ const PASSAGE = 'Client de passage';
 export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked, go }) {
   const { products, staff, pending, customers, actions, me } = useShop();
   const isStaff = me && me.role === 'staff';
+  const canDate = !isStaff;
+  const minDate = (() => { const d = new Date(); d.setDate(d.getDate() - 7); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
   const toast = useToast();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -32,6 +34,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   const [scan, setScan] = useState(false);
   const [scanMsg, setScanMsg] = useState('');
   const [payment, setPayment] = useState('especes');
+  const [saleDate, setSaleDate] = useState(''); // '' = aujourd'hui (chef d'entreprise seulement)
   const [dueDays, setDueDays] = useState('30');
   const [deposit, setDeposit] = useState('');
   const [discount, setDiscount] = useState('');
@@ -202,6 +205,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       address: address.trim(),
       discount: disc,
       deliveryFee: feeVal,
+      saleDate: canDate && saleDate && saleDate !== todayIso() ? saleDate : null,
     };
     setBusy(true);
     try {
@@ -211,6 +215,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       setName('');
       setPhone('');
       setPayment('especes');
+      setSaleDate('');
       setDeposit('');
       setDiscount('');
       setFeeOn(false);
@@ -428,6 +433,22 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
               <strong>{fmt(total)}</strong>
               {disc > 0 && <small className="pay-disc">Remise de {fmt(disc)} incluse</small>}
             </div>
+            {canDate && (
+              <div className="sale-date">
+                <label>
+                  <span>Date de la vente</span>
+                  <DateInput value={saleDate || todayIso()} min={minDate} max={todayIso()} onChange={(e) => setSaleDate(e.target.value)} aria-label="Date de la vente" />
+                </label>
+                {saleDate && saleDate !== todayIso() ? (
+                  <small className="sale-date-note">
+                    Vente datée du {fmtIso(saleDate)}. La date et l'heure réelles de saisie restent enregistrées.{' '}
+                    <button type="button" className="link" onClick={() => setSaleDate('')}>Remettre aujourd'hui</button>
+                  </small>
+                ) : (
+                  <small className="sale-date-note muted">Vente oubliée ? Vous pouvez la dater jusqu'à 7 jours en arrière.</small>
+                )}
+              </div>
+            )}
             <h4 className="sub">Comment le client paie-t-il ?</h4>
             <PayPicker value={payment === 'credit' ? 'credit' : ''} onChange={choosePay} options={PAYMENTS} />
             {busy && <div className="loading"><span className="spinner dark" /> Enregistrement…</div>}
