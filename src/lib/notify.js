@@ -16,7 +16,7 @@ const PREFS = 'yak_notif';
 const SEEN = 'yak_notif_seen';
 const SNAP = './__yak-notif.json'; // lu par le service worker (rappels quand l'appli est fermée)
 
-export const notifSupported = () => typeof window !== 'undefined' && 'Notification' in window && 'serviceWorker' in navigator;
+export const notifSupported = () => typeof window !== 'undefined' && typeof window.Notification === 'function' && 'serviceWorker' in navigator;
 export const notifPermission = () => (notifSupported() ? Notification.permission : 'unsupported');
 
 export function getPrefs() {
