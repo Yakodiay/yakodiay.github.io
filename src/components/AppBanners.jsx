@@ -70,8 +70,8 @@ export function InstallBanner({ loggedIn }) {
             {isIOS() ? (
               <>
               <ol className="install-steps">
-                <li>Touchez le bouton <b>Partager</b> <span aria-hidden="true">⎋</span> en bas de Safari.</li>
-                <li>Choisissez <b>« Sur l'écran d'accueil »</b>.</li>
+                <li>En bas de Safari, touchez <b>≡</b> ou <b>•••</b> à côté de l'adresse (sur les iPhone plus anciens, le bouton Partager est directement en bas).</li>
+                <li>Touchez <b>Partager</b> <svg className="ios-share" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M8 7l4-4 4 4" /><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" /></svg>, puis faites défiler et choisissez <b>« Sur l'écran d'accueil »</b>.</li>
                 <li>Touchez <b>Ajouter</b> : l'icône Yaltris apparaît sur votre écran.</li>
               </ol>
               <div className="muted small">C'est aussi indispensable sur iPhone pour recevoir les notifications de Yaltris : ouvrez ensuite l'appli depuis sa nouvelle icône.</div>
