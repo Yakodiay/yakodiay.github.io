@@ -3,7 +3,7 @@
 export const TRIAL_DAYS = 7;
 export const PRO_PRICE = 6500; // FCFA par mois
 export const GOLD_PRICE = 25000; // FCFA par mois : bientôt (Premium + 3 boutiques)
-export const PREMIUM_PRICE = 15000; // FCFA par mois : Pro + vitrine publique + factures + achats et bénéfice
+export const PREMIUM_PRICE = 10000; // FCFA par mois : Pro + vitrine publique + factures + achats et bénéfice
 // Codes promo (forfait Pro) : prix mensuel réduit
 export const PROMO_CODES = { DEBBO2027: 5000 };
 export const promoPrice = (code) => PROMO_CODES[String(code || '').replace(/\s+/g, '').toUpperCase()] || null;
