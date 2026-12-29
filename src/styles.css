@@ -1277,3 +1277,21 @@ body.has-install-banner { padding-bottom: 190px; }
 .sale-date-note .link{width:auto;display:inline;padding:0;font-size:12.5px}
 .receipt-when{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px}
 .receipt-head .small{font-size:12px}
+
+/* Prestations et rendez-vous */
+.kind-seg { margin-bottom: 14px; }
+.set-switch { cursor: pointer; }
+.set-switch .set-label { display: flex; flex-direction: column; gap: 2px; }
+.set-sub { font-size: 12.5px; font-weight: 400; line-height: 1.35; }
+.rdv-day .rdv + .rdv { margin-top: 10px; }
+.set-switch input.switch { width: 46px !important; min-width: 46px; height: 26px !important; min-height: 0; padding: 0 !important; border: 0 !important; border-radius: 13px !important; box-shadow: none; }
+.rdv { display: flex; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; }
+.rdv.off { opacity: .6; }
+.rdv-time { flex: none; width: 58px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 2px; border-right: 2px solid #ede9fe; padding-right: 10px; }
+.rdv-time b { font-size: 17px; color: #4c1d95; }
+.rdv-time small { font-size: 12.5px; color: var(--muted); }
+.rdv .grow { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rdv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rdv-head b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rdv-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rdv-actions .chip { padding: 6px 11px; font-size: 13px; }
