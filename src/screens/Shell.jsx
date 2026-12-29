@@ -974,6 +974,8 @@ export function Shell() {
   const touch = useRef(null);
   function onTouchStart(e) {
     const t = e.touches[0];
+    // pas de glissement d'onglet quand une fiche est ouverte
+    if (document.body.classList.contains('noscroll') || (e.target && e.target.closest && e.target.closest('.sheet-back'))) { touch.current = null; return; }
     // pas de glissement d'onglet depuis un champ ou une bande qui défile de côté
     let el = e.target;
     while (el && el !== e.currentTarget) {
