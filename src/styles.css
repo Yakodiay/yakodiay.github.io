@@ -1295,3 +1295,9 @@ body.has-install-banner { padding-bottom: 190px; }
 .rdv-head b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rdv-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .rdv-actions .chip { padding: 6px 11px; font-size: 13px; }
+
+/* Barre d'onglets qui défile quand il y a plus de 5 onglets (ex. admin avec Agenda et Pro Max) */
+.tabs.scroll { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.tabs.scroll::-webkit-scrollbar { display: none; }
+.tabs.scroll button { flex: 0 0 76px; scroll-snap-align: start; }
+@media (min-width: 560px) { .tabs.scroll button { flex: 1 0 76px; } }
