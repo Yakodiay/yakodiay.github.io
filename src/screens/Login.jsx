@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { configured, sb } from '../lib/supabase.js';
 import { Button, ErrorText, Field, PasswordInput } from '../components/ui.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
@@ -305,6 +305,14 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [accept, setAccept] = useState(false);
   const [dupOk, setDupOk] = useState('');
+  const msgRef = useRef(null);
+  // Un message (erreur ou info) : fermer le clavier et l'amener à l'écran, pour qu'il ne reste pas caché dessous
+  useEffect(() => {
+    if (!err && !ok) return;
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch { /* rien */ }
+    const t = setTimeout(() => { try { msgRef.current && msgRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* rien */ } }, 250);
+    return () => clearTimeout(t);
+  }, [err, ok]);
   const go = (m) => { setMode(m); setStep('form'); setErr(''); setOk(''); setCode(''); };
   const remember = () => { lsSet('yak_last_phone', phone.trim()); lsSet('yak_last_company', company.trim()); };
 
@@ -421,6 +429,13 @@ export function Login() {
         {(mode === 'login' || (mode === 'signup' && step === 'form') || (mode === 'forgot' && step === 'code')) && (
           <Field label={mode === 'forgot' ? 'Nouveau mot de passe' : 'Mot de passe'}>
             <PasswordInput value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder={mode === 'login' ? 'Votre mot de passe' : '8 caractères, lettres et chiffres'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+            {mode !== 'login' && (
+              <div className="pwd-rules" aria-live="polite" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', marginTop: 8, fontSize: 13, color: '#6b6880' }}>
+                {[[pwd.length >= 8, '8 caractères'], [/[a-zA-Z]/.test(pwd), 'des lettres'], [/[0-9]/.test(pwd), 'des chiffres']].map(([good, label]) => (
+                  <span key={label} className={good ? 'ok' : ''} style={good ? { color: '#15803d', fontWeight: 600 } : undefined}>{good ? '✓' : '•'} {label}</span>
+                ))}
+              </div>
+            )}
           </Field>
         )}
         {mode === 'signup' && step === 'form' && (
@@ -433,7 +448,9 @@ export function Login() {
               <a href="./confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a>.</span>
           </label>
         )}
-        <ErrorText>{err}</ErrorText>
+        <div ref={msgRef}>
+          <ErrorText>{err}</ErrorText>
+        </div>
         {lostMsg && !ok && mode === 'login' && <div className="okmsg">Votre connexion a été interrompue. Reconnectez-vous. Astuce : ouvrez Yaltris depuis Safari ou Chrome (ou l'icône sur votre écran d'accueil), pas depuis un lien dans Gmail.</div>}
         {ok && <div className="okmsg">{ok}</div>}
         <Button variant="primary" block icon={mode === 'signup' ? 'userplus' : 'login'} busy={busy} type="submit">{btn}</Button>
