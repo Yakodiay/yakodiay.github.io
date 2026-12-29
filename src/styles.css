@@ -1301,3 +1301,5 @@ body.has-install-banner { padding-bottom: 190px; }
 .tabs.scroll::-webkit-scrollbar { display: none; }
 .tabs.scroll button { flex: 0 0 76px; scroll-snap-align: start; }
 @media (min-width: 560px) { .tabs.scroll button { flex: 1 0 76px; } }
+
+.install-steps .ios-share { vertical-align: -2px; color: #2563eb; }
