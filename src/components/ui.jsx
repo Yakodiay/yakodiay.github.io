@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useBackLayer } from '../lib/backstack.js';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { normPhone } from '../lib/format.js';
@@ -151,7 +152,8 @@ export function Sheet({ title, onClose, children, footer, noBack }) {
       document.body.classList.remove('noscroll');
     };
   }, [onClose]);
-  return (
+  // rendue directement dans la page (et pas dans l'écran qui peut glisser), pour toujours s'afficher en entier
+  return createPortal(
     <div className="sheet-back" onMouseDown={(e) => e.target === e.currentTarget && onClose && onClose()}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-head">
@@ -165,7 +167,8 @@ export function Sheet({ title, onClose, children, footer, noBack }) {
         <div className="sheet-body">{children}</div>
         {footer && <div className="sheet-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
