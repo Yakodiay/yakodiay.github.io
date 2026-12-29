@@ -10,6 +10,7 @@ import { Bubbles } from '../components/FeedbackChat.jsx';
 import { notify } from '../lib/notify.js';
 import { useBackLayer } from '../lib/backstack.js';
 import { isTelEmail, showLogin, telOf } from '../lib/phone.js';
+import { DURATIONS, fmtDuration } from './Agenda.jsx';
 import { ActionMenu, PressRow, confirmAll } from '../components/LongPress.jsx';
 
 const LEAD_STATUS = [
@@ -343,6 +344,7 @@ function ShopProducts({ shop }) {
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState(null); // produit en cours de modification, ou {} pour un nouveau
   const [showArch, setShowArch] = useState(false);
+  const [kind, setKind] = useState('product'); // produits ou prestations
   const load = useCallback(() => {
     sb.rpc('admin_shop_products', { p_shop: shop.shop_id }).then(({ data, error }) => {
       if (error) setErr(/could not find/i.test(error.message || '') ? 'Lancez la mise à jour « équipe » dans Supabase pour voir les produits.' : errMsg(error));
@@ -350,30 +352,41 @@ function ShopProducts({ shop }) {
     });
   }, [shop.shop_id]);
   useEffect(() => { load(); }, [load]);
-  const active = (list || []).filter((p) => !p.archived);
-  const archived = (list || []).filter((p) => p.archived);
+  const isSvc = (p) => p.kind === 'service';
+  const all = list || [];
+  const nServices = all.filter((p) => isSvc(p) && !p.archived).length;
+  const ofKind = all.filter((p) => (kind === 'service' ? isSvc(p) : !isSvc(p)));
+  const active = ofKind.filter((p) => !p.archived);
+  const archived = ofKind.filter((p) => p.archived);
   const shown = (showArch ? archived : active).filter((p) => !q.trim() || normText(p.name).includes(normText(q)));
   async function toggleArchive(p) {
     if (!p.archived && !window.confirm('Archiver « ' + p.name + ' » ? Il ne sera plus proposé à la vente (ses ventes passées restent).')) return;
     const { error } = await sb.rpc('admin_archive_product', { p_shop: shop.shop_id, p_id: p.id, p_archived: !p.archived });
     if (error) return setErr(errMsg(error));
-    toast(p.archived ? 'Produit remis en vente' : 'Produit archivé');
+    toast(isSvc(p) ? (p.archived ? 'Prestation remise en service' : 'Prestation archivée') : (p.archived ? 'Produit remis en vente' : 'Produit archivé'));
     load();
   }
   return (
-    <Card collapsible defaultOpen={false} title={'Produits' + (list ? ' (' + active.length + ')' : '')} icon="box" tone="violet">
-      <p className="muted small">À la demande de la boutique, vous pouvez corriger ses produits, en ajouter ou importer sa liste. Le stock modifié ici est celui du chef d'entreprise.</p>
+    <Card collapsible defaultOpen={false} title={'Produits et prestations' + (list ? ' (' + all.filter((p) => !p.archived).length + ')' : '')} icon="box" tone="violet">
+      <p className="muted small">À la demande de la boutique, vous pouvez corriger ses produits et ses prestations, en ajouter ou importer sa liste. Le stock modifié ici est celui du chef d'entreprise.</p>
       <ErrorText>{err}</ErrorText>
       {!list && !err && <div className="loading"><span className="spinner dark" /> Chargement…</div>}
       {list && (
+        <Segmented value={kind} onChange={(k) => { setKind(k); setEdit(null); setShowArch(false); }}
+          options={[{ id: 'product', label: 'Produits (' + all.filter((p) => !isSvc(p) && !p.archived).length + ')' }, { id: 'service', label: 'Prestations (' + nServices + ')' }]} />
+      )}
+      {list && kind === 'product' && (
         <div className="grid2">
           <Button block icon="plus" onClick={() => setEdit({})}>Ajouter un produit</Button>
-          <AdminImport shop={shop} list={list} onDone={load} />
+          <AdminImport shop={shop} list={list.filter((p) => !isSvc(p))} onDone={load} />
         </div>
       )}
+      {list && kind === 'service' && (
+        <Button block icon="plus" onClick={() => setEdit({ kind: 'service' })}>Ajouter une prestation</Button>
+      )}
       {edit && !edit.id && <AdminProductForm shop={shop} p={edit} onDone={(saved) => { setEdit(null); if (saved) load(); }} />}
-      {list && list.length > 8 && <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un produit" aria-label="Chercher un produit" />}
-      {list && !list.length && <Empty>Aucun produit pour l'instant.</Empty>}
+      {ofKind.length > 8 && <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={kind === 'service' ? 'Chercher une prestation' : 'Chercher un produit'} aria-label="Chercher" />}
+      {list && !ofKind.length && <Empty>{kind === 'service' ? 'Aucune prestation pour l\'instant. En ajouter une active l\'Agenda de la boutique.' : 'Aucun produit pour l\'instant.'}</Empty>}
       <div className="list">
         {shown.map((p) => (
           <div key={p.id}>
@@ -381,7 +394,7 @@ function ShopProducts({ shop }) {
               {p.photo ? <img className="thumb" src={p.photo} alt="" width="40" height="40" /> : <span className="thumb ph"><Icon name="box" size={18} /></span>}
               <div className="grow">
                 <div className="b">{p.name}</div>
-                <div className="muted small">{fmt(p.price)} · {p.archived ? 'Archivé' : p.stock == null ? 'Stock illimité' : p.stock <= 0 ? 'Rupture' : 'Stock du chef : ' + p.stock}</div>
+                <div className="muted small">{fmt(p.price)} · {p.archived ? 'Archivé' : isSvc(p) ? 'Prestation' + (p.duration_min ? ' · ' + fmtDuration(p.duration_min) : '') : p.stock == null ? 'Stock illimité' : p.stock <= 0 ? 'Rupture' : 'Stock du chef : ' + p.stock}</div>
               </div>
               {!p.archived && <button className="icon-btn" onClick={() => setEdit(edit && edit.id === p.id ? null : p)} aria-label={'Modifier ' + p.name} title="Modifier"><Icon name="edit" size={18} /></button>}
               <button className={'icon-btn' + (p.archived ? '' : ' danger')} onClick={() => toggleArchive(p)} aria-label={(p.archived ? 'Remettre en vente ' : 'Archiver ') + p.name} title={p.archived ? 'Remettre en vente' : 'Archiver'}>
@@ -394,7 +407,7 @@ function ShopProducts({ shop }) {
       </div>
       {archived.length > 0 && (
         <button type="button" className="link muted" onClick={() => setShowArch(!showArch)}>
-          {showArch ? 'Voir les produits en vente' : 'Produits archivés (' + archived.length + ')'}
+          {kind === 'service' ? (showArch ? 'Voir les prestations' : 'Prestations archivées (' + archived.length + ')') : showArch ? 'Voir les produits en vente' : 'Produits archivés (' + archived.length + ')'}
         </button>
       )}
     </Card>
@@ -406,11 +419,23 @@ function AdminProductForm({ shop, p, onDone }) {
   const [name, setName] = useState(p.name || '');
   const [price, setPrice] = useState(p.price != null ? String(p.price) : '');
   const [stock, setStock] = useState(p.stock != null ? String(p.stock) : '');
+  const svc = p.kind === 'service';
+  const [duration, setDuration] = useState(String(p.duration_min || 60));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   async function save() {
     setErr('');
     const pr = parseNum(price);
+    if (svc) {
+      if (!name.trim()) return setErr('Saisissez le nom de la prestation.');
+      if (pr == null || Number.isNaN(pr) || pr < 0) return setErr('Saisissez un prix valide.');
+      setBusy(true);
+      const { error } = await sb.rpc('admin_save_service', { p_shop: shop.shop_id, p_id: p.id || null, p_name: name.trim(), p_price: pr, p_duration: parseInt(duration, 10) || 60 });
+      setBusy(false);
+      if (error) return setErr(/could not find|admin_save_service/i.test(error.message || '') ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(error));
+      toast(p.id ? 'Prestation modifiée pour ' + (shop.shop_name || 'la boutique') : 'Prestation ajoutée à ' + (shop.shop_name || 'la boutique'));
+      return onDone(true);
+    }
     const st = parseNum(stock);
     if (!name.trim()) return setErr('Saisissez le nom du produit.');
     if (pr == null || Number.isNaN(pr) || pr < 0) return setErr('Saisissez un prix valide.');
@@ -427,7 +452,15 @@ function AdminProductForm({ shop, p, onDone }) {
       <Field label="Nom"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></Field>
       <div className="grid2">
         <Field label="Prix (FCFA)"><input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Ex. 1500" /></Field>
-        <Field label="Stock du chef"><input inputMode="numeric" value={stock} onChange={(e) => setStock(e.target.value)} placeholder="Illimité" /></Field>
+        {svc ? (
+          <Field label="Durée">
+            <select value={duration} onChange={(e) => setDuration(e.target.value)}>
+              {(DURATIONS.includes(parseInt(duration, 10)) ? DURATIONS : [...DURATIONS, parseInt(duration, 10)].sort((a, b) => a - b)).map((m) => <option key={m} value={m}>{fmtDuration(m)}</option>)}
+            </select>
+          </Field>
+        ) : (
+          <Field label="Stock du chef"><input inputMode="numeric" value={stock} onChange={(e) => setStock(e.target.value)} placeholder="Illimité" /></Field>
+        )}
       </div>
       <ErrorText>{err}</ErrorText>
       <div className="grid2">

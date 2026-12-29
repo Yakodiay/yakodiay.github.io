@@ -962,6 +962,15 @@ export function Shell() {
   const tabRef = useRef(tab);
   tabRef.current = tab;
   const [slide, setSlide] = useState(null);
+  // trop d'onglets pour l'écran : la barre défile, et l'onglet ouvert reste visible
+  const navRef = useRef(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    const on = nav && nav.querySelector('button.on');
+    if (on && nav.scrollWidth > nav.clientWidth) {
+      try { on.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch { /* ancien navigateur */ }
+    }
+  }, [tab]);
   const touch = useRef(null);
   function onTouchStart(e) {
     const t = e.touches[0];
@@ -1142,7 +1151,8 @@ export function Shell() {
       </main>
       {loaded && plan.active && <NotifWatcher />}
 
-      {(plan.active || isAdmin || !loaded) && <nav className="tabs" aria-label="Navigation principale" style={{ gridTemplateColumns: 'repeat(' + tabs.length + ', 1fr)' }}>
+      {(plan.active || isAdmin || !loaded) && <nav className={'tabs' + (tabs.length > 5 ? ' scroll' : '')} aria-label="Navigation principale" ref={navRef}
+        style={tabs.length > 5 ? undefined : { gridTemplateColumns: 'repeat(' + tabs.length + ', 1fr)' }}>
         {tabs.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => { setIntent(null); setSlide(null); setTab(t.id); }} aria-current={tab === t.id ? 'page' : undefined}>
             <Icon name={t.icon} size={22} />
