@@ -8,6 +8,7 @@ import { Shortcut } from '../components/Illus.jsx';
 import { Scanner } from '../components/Scanner.jsx';
 import { DictateButton } from '../components/Voice.jsx';
 import { canPickContacts, pickContacts } from '../lib/contacts.js';
+import { fmtDuration } from './Agenda.jsx';
 
 const FILTERS = [
   { id: 'all', label: 'Tous' },
@@ -47,6 +48,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('all');
   const [checkout, setCheckout] = useState(false);
+  const [rdvNote, setRdvNote] = useState(''); // encaissement d'un rendez-vous : acompte déjà versé
   const [step, setStep] = useState('cart'); // cart → pay
   const [finder, setFinder] = useState(false);
   const listening = null;
@@ -55,6 +57,11 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
     if (prefill) {
       setName(prefill.name || '');
       setPhone(prefill.phone || '');
+      if (prefill.items && prefill.items.length) {
+        setCart(Object.fromEntries(prefill.items.map((i) => [i.id, i.qty || 1])));
+        setCheckout(true);
+      }
+      setRdvNote(prefill.note || '');
       clearPrefill();
     }
   }, [prefill, clearPrefill]);
@@ -212,6 +219,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       const sale = await actions.createSale({ items: lines, customerName: name.trim() || (phone.trim() ? 'Client' : PASSAGE), customerPhone: phone.trim(), payment: method, staff: isStaff ? { id: me.staffId, name: me.staffName } : seller || null, extras });
       confetti();
       setCart({});
+      setRdvNote('');
       setName('');
       setPhone('');
       setPayment('especes');
@@ -296,7 +304,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
                 <span className="pimg"><Thumb name={p.name} photo={p.photo} size={52} /></span>
                 <span className="pn">{p.name}</span>
                 <span className="pp">{fmt(p.price)}</span>
-                <span className="ps">{p.stock == null ? 'Stock illimité' : out ? 'Rupture' : 'Stock : ' + left}</span>
+                <span className="ps">{p.kind === 'service' ? 'Prestation' + (p.duration_min ? ' · ' + fmtDuration(p.duration_min) : '') : p.stock == null ? 'Stock illimité' : out ? 'Rupture' : 'Stock : ' + left}</span>
               </button>
             );
           })}
@@ -313,6 +321,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
 
       {checkout && createPortal(
         <Sheet title={step === 'pay' ? 'Paiement' : 'Panier'} onClose={() => { setCheckout(false); setStep('cart'); }}>
+          {rdvNote && <div className="okmsg" style={{ marginBottom: 10 }}>{rdvNote}</div>}
           {step === 'cart' ? (
           <div className="cart">
             {!lines.length ? (

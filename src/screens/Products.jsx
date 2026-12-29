@@ -8,9 +8,10 @@ import { Scanner } from '../components/Scanner.jsx';
 import { parseProducts, planImport, readTable } from '../lib/importProducts.js';
 import { exportProducts } from '../lib/exports.js';
 import { normName as normText } from '../lib/importProducts.js';
+import { DURATIONS, fmtDuration } from './Agenda.jsx';
 
 const MOVE_LABEL = { initial: 'Stock initial', vente: 'Vente', reassort: 'Réapprovisionnement', annulation: 'Annulation', correction: 'Correction', transfert: 'Transfert' };
-const blank = { name: '', price: '', barcode: '', stock: '', photo: '', cost: '' };
+const blank = { name: '', price: '', barcode: '', stock: '', photo: '', cost: '', kind: 'product', duration: '60' };
 
 export function Products() {
   const { products, moves, actions, shop, me, staff } = useShop();
@@ -24,6 +25,8 @@ export function Products() {
     if (!error && data) setCosts(Object.fromEntries(data.map((r) => [r.product_id, r.cost])));
   }, [canCost]);
   useEffect(() => { loadCosts(); }, [loadCosts]);
+  const withServices = !!(shop && shop.sells_services);
+  const stockItems = products.filter((p) => p.kind !== 'service');
   const sellers = (staff || []).filter((x) => x.active !== false && x.user_id);
   const [tr, setTr] = useState({ product: '', seller: '', qty: '' });
   const [trErr, setTrErr] = useState('');
@@ -82,14 +85,14 @@ export function Products() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   function reset() {
-    setF(blank);
+    setF((x) => ({ ...blank, kind: x.kind === 'service' && withServices ? 'service' : 'product' }));
     setEditing(null);
     setErr('');
     setScan(false);
   }
   function edit(p) {
     setEditing(p);
-    setF({ name: p.name, price: String(p.price), barcode: p.barcode || '', stock: p.stock == null ? '' : String(p.own_stock ?? p.stock), photo: p.photo || '', cost: costs[p.id] == null ? '' : String(costs[p.id]) });
+    setF({ name: p.name, price: String(p.price), barcode: p.barcode || '', stock: p.stock == null ? '' : String(p.own_stock ?? p.stock), photo: p.photo || '', cost: costs[p.id] == null ? '' : String(costs[p.id]), kind: p.kind === 'service' ? 'service' : 'product', duration: String(p.duration_min || 60) });
     setErr('');
     window.scrollTo(0, 0);
   }
@@ -112,11 +115,12 @@ export function Products() {
   }, [toast]);
 
   async function save() {
+    const isService = f.kind === 'service';
     const name = f.name.trim();
     const price = parseInt(f.price, 10);
-    const stock = f.stock.trim() === '' ? null : parseInt(f.stock, 10);
-    const barcode = f.barcode.trim();
-    if (!name) return setErr('Saisissez le nom du produit.');
+    const stock = isService || f.stock.trim() === '' ? null : parseInt(f.stock, 10);
+    const barcode = isService ? '' : f.barcode.trim();
+    if (!name) return setErr(isService ? 'Saisissez le nom de la prestation.' : 'Saisissez le nom du produit.');
     if (!(price > 0)) return setErr('Saisissez un prix supérieur à 0.');
     if (stock !== null && (isNaN(stock) || stock < 0)) return setErr('Le stock doit être un nombre positif, ou vide pour un stock illimité.');
     const costTxt = String(f.cost || '').trim();
@@ -129,10 +133,10 @@ export function Products() {
     setBusy(true);
     setErr('');
     try {
-      const data = { name, price, barcode, stock, photo: f.photo };
+      const data = { name, price, barcode, stock, photo: f.photo, kind: isService ? 'service' : 'product', duration_min: isService ? parseInt(f.duration, 10) || 60 : null };
       let id = editing && editing.id;
       if (editing) {
-        await actions.updateProduct(editing.id, data, stock !== (editing.stock == null ? null : (editing.own_stock ?? editing.stock)));
+        await actions.updateProduct(editing.id, data, !isService && stock !== (editing.stock == null ? null : (editing.own_stock ?? editing.stock)));
       } else {
         const row = await actions.addProduct(data);
         id = row && row.id;
@@ -142,7 +146,7 @@ export function Products() {
         if (error) throw error;
         await loadCosts();
       }
-      toast(editing ? 'Produit modifié' : 'Produit ajouté');
+      toast(isService ? (editing ? 'Prestation modifiée' : 'Prestation ajoutée') : (editing ? 'Produit modifié' : 'Produit ajouté'));
       reset();
     } catch (e) {
       setErr(errMsg(e));
@@ -161,7 +165,7 @@ export function Products() {
   }
   async function restock() {
     const q = parseInt(restockQty, 10);
-    const p = products.find((x) => x.id === (restockId || (products[0] && products[0].id)));
+    const p = stockItems.find((x) => x.id === (restockId || (stockItems[0] && stockItems[0].id)));
     if (!p) return setRestockErr('Choisissez un produit.');
     if (!(q > 0)) return setRestockErr('Saisissez une quantité supérieure à 0.');
     setRestockErr('');
@@ -176,22 +180,37 @@ export function Products() {
 
   return (
     <div className="stack-lg">
-      <Card title={editing ? 'Modifier le produit' : 'Ajouter un produit'} icon="tag" tone="cyan">
+      <Card title={f.kind === 'service' ? (editing ? 'Modifier la prestation' : 'Ajouter une prestation') : (editing ? 'Modifier le produit' : 'Ajouter un produit')} icon="tag" tone="cyan">
+        {withServices && !editing && (
+          <div className="seg kind-seg" role="tablist" aria-label="Type d'article">
+            <button type="button" role="tab" aria-selected={f.kind !== 'service'} className={f.kind !== 'service' ? 'on' : ''} onClick={() => setF({ ...f, kind: 'product' })}>Produit</button>
+            <button type="button" role="tab" aria-selected={f.kind === 'service'} className={f.kind === 'service' ? 'on' : ''} onClick={() => setF({ ...f, kind: 'service' })}>Prestation</button>
+          </div>
+        )}
         <div className="split">
           <div className="split-fields">
             <label className="lf">
-              <span>Nom du produit</span>
-              <input value={f.name} onChange={set('name')} placeholder="Ex. Thiakry 500 g" autoComplete="off" />
+              <span>{f.kind === 'service' ? 'Nom de la prestation' : 'Nom du produit'}</span>
+              <input value={f.name} onChange={set('name')} placeholder={f.kind === 'service' ? 'Ex. Tresses, manucure, massage' : 'Ex. Thiakry 500 g'} autoComplete="off" />
             </label>
             <div className="lf-row">
               <label className="lf">
                 <span>Prix (FCFA)</span>
                 <input type="number" inputMode="numeric" min="1" step="50" value={f.price} onChange={set('price')} placeholder="Ex. 1500" />
               </label>
-              <label className="lf">
-                <span>{isStaff ? 'Mon stock' : 'Stock'}</span>
-                <input type="number" inputMode="numeric" min="0" step="1" value={f.stock} onChange={set('stock')} placeholder="Illimité" />
-              </label>
+              {f.kind === 'service' ? (
+                <label className="lf">
+                  <span>Durée</span>
+                  <select value={f.duration} onChange={set('duration')}>
+                    {DURATIONS.map((m) => <option key={m} value={m}>{fmtDuration(m)}</option>)}
+                  </select>
+                </label>
+              ) : (
+                <label className="lf">
+                  <span>{isStaff ? 'Mon stock' : 'Stock'}</span>
+                  <input type="number" inputMode="numeric" min="0" step="1" value={f.stock} onChange={set('stock')} placeholder="Illimité" />
+                </label>
+              )}
             </div>
             {canCost && (
               <label className="lf">
@@ -200,10 +219,12 @@ export function Products() {
                 {parseInt(f.cost, 10) >= 0 && parseInt(f.price, 10) > 0 && <small className="muted">Marge : {fmt(parseInt(f.price, 10) - parseInt(f.cost, 10))} ({Math.round(((parseInt(f.price, 10) - parseInt(f.cost, 10)) / parseInt(f.price, 10)) * 100)} %) · visible par vous seul</small>}
               </label>
             )}
-            <label className="lf">
-              <span>Code-barres (facultatif)</span>
-              <input value={f.barcode} onChange={set('barcode')} inputMode="numeric" placeholder="Ex. 6111000000011" autoComplete="off" />
-            </label>
+            {f.kind !== 'service' && (
+              <label className="lf">
+                <span>Code-barres (facultatif)</span>
+                <input value={f.barcode} onChange={set('barcode')} inputMode="numeric" placeholder="Ex. 6111000000011" autoComplete="off" />
+              </label>
+            )}
           </div>
           <div className="split-actions">
             <div className="photo-wrap">
@@ -226,20 +247,20 @@ export function Products() {
             {f.photo && (
               <button type="button" className="icon-btn danger tiny" onClick={() => setF({ ...f, photo: '' })} aria-label="Retirer la photo"><Icon name="trash" size={16} /></button>
             )}
-            <button type="button" className="side-btn" onClick={() => setScan(true)} aria-label="Scanner le code-barres"><Icon name="scan" size={20} /><span>Scanner</span></button>
+            {f.kind !== 'service' && <button type="button" className="side-btn" onClick={() => setScan(true)} aria-label="Scanner le code-barres"><Icon name="scan" size={20} /><span>Scanner</span></button>}
           </div>
         </div>
         {scan && <Scanner onCode={onCode} onClose={() => setScan(false)} />}
         <ErrorText>{err}</ErrorText>
         <div className="stack">
-          <Button variant="primary" block icon={editing ? 'save' : 'plus'} busy={busy} onClick={save}>{editing ? 'Enregistrer' : 'Ajouter le produit'}</Button>
+          <Button variant="primary" block icon={editing ? 'save' : 'plus'} busy={busy} onClick={save}>{editing ? 'Enregistrer' : f.kind === 'service' ? 'Ajouter la prestation' : 'Ajouter le produit'}</Button>
           {editing && <button type="button" className="link-btn" onClick={reset}><Icon name="x" size={15} /> Annuler la modification</button>}
         </div>
       </Card>
 
       <ImportProducts />
 
-      <Card collapsible title="Catalogue" icon="box" tone="blue" right={<span className="muted">{plural(products.length, 'produit', 'produits')}</span>}>
+      <Card collapsible title="Catalogue" icon="box" tone="blue" right={<span className="muted">{withServices ? plural(products.length, 'article', 'articles') : plural(products.length, 'produit', 'produits')}</span>}>
         {!products.length ? (
           <Empty>Aucun produit pour l'instant. Ajoutez le premier ci-dessus.</Empty>
         ) : (
@@ -248,12 +269,16 @@ export function Products() {
               <Thumb name={p.name} photo={p.photo} size={44} />
               <div className="grow">
                 <div className="b">{p.name}</div>
+                {p.kind === 'service' ? (
+                  <div className="muted small"><span className="pill violet">Prestation</span>{p.duration_min ? ' · ' + fmtDuration(p.duration_min) : ''}</div>
+                ) : (
                 <div className="muted small">
                   {p.barcode || 'Sans code-barres'} ·{' '}
                   <span className={p.stock != null && p.stock <= 0 ? 'bad' : p.stock != null && p.stock <= p.low_stock ? 'warn' : ''}>
                     {stockLine(p)}
                   </span>
                 </div>
+                )}
                 {!isStaff && p.stock != null && (p.holders || []).some((h) => h.staff_id) && (
                   <div className="holders" data-notr>
                     {(p.holders || []).filter((h) => h.staff_id).map((h) => (
@@ -274,11 +299,11 @@ export function Products() {
         )}
       </Card>
 
-      {products.length > 0 && (
+      {stockItems.length > 0 && (
         <Card collapsible title="Réapprovisionner" icon="plus" tone="green">
           <Field label="Produit">
             <select value={restockId} onChange={(e) => setRestockId(e.target.value)}>
-              {products.map((p) => (
+              {stockItems.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}{p.stock == null ? ' (illimité)' : (isStaff ? ' (mon stock ' : ' (stock ') + p.stock + ')'}</option>
               ))}
             </select>

@@ -9,6 +9,7 @@ import { TrashList } from '../components/Trash.jsx';
 import { fmtTel, isTelEmail } from '../lib/phone.js';
 import { PhoneForm } from './Login.jsx';
 import { Purchases } from './Purchases.jsx';
+import { Agenda } from './Agenda.jsx';
 import { UpdateButton } from '../components/AppBanners.jsx';
 import { GOLD_PRICE, PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
@@ -854,6 +855,14 @@ function Settings({ onClose, unread, startPage, reqCount }) {
         <div className="set-group">
           <Row id="plan" value={planValue}>Abonnement</Row>
           <Row id="vitrine" value={vitrineState}>Vitrine</Row>
+          <label className="set-row set-switch">
+            <span className="set-ico violet"><Icon name="calendar" size={18} /></span>
+            <span className="set-label">Je vends aussi des prestations<small className="muted set-sub">Coiffure, beauté, couture, soins… avec un agenda de rendez-vous</small></span>
+            <input type="checkbox" className="switch" checked={!!(shop && shop.sells_services)} onChange={async (e) => {
+              const on = e.target.checked;
+              try { await actions.updateShop({ sells_services: on }); toast(on ? 'Prestations et Agenda activés' : 'Prestations désactivées'); } catch (x) { toast(errMsg(x)); }
+            }} aria-label="Je vends aussi des prestations" />
+          </label>
         </div>
       )}
       <div className="set-group">
@@ -887,7 +896,12 @@ export function Shell() {
   const { shop, sync, loaded, pending, isAdmin, me, actions } = useShop();
   const plan = planInfo(shop);
   // le vendeur a sa propre synthèse ; le chef voit celle de toute l'équipe ; « Pro Max » aux créateurs de Yaltris
-  const baseTabs = me && me.role === 'staff' ? TABS.map((t) => (t.id === 'sales' ? { ...t, label: 'Ma synthèse' } : t)) : [...TABS, { id: 'purchases', label: 'Achats', icon: 'cart' }];
+  // « Je vends aussi des prestations » : l'onglet Produits devient Catalogue et l'onglet Agenda (rendez-vous) apparaît
+  const withServices = !!(shop && shop.sells_services);
+  const tabsList = withServices
+    ? TABS.flatMap((t) => (t.id === 'products' ? [{ ...t, label: 'Catalogue' }] : t.id === 'clients' ? [t, { id: 'agenda', label: 'Agenda', icon: 'calendar' }] : [t]))
+    : TABS;
+  const baseTabs = me && me.role === 'staff' ? tabsList.map((t) => (t.id === 'sales' ? { ...t, label: 'Ma synthèse' } : t)) : [...tabsList, { id: 'purchases', label: 'Achats', icon: 'cart' }];
   const tabs = isAdmin ? [...baseTabs, { id: 'admin', label: 'Pro Max', icon: 'shield' }] : baseTabs;
   const alerts = useClientAlerts();
   const badge = alerts.late + alerts.inactive + alerts.prospects + alerts.toDeliver;
@@ -1120,6 +1134,7 @@ export function Shell() {
             {tab === 'sales' && <Summary {...shared} />}
             {tab === 'clients' && <Clients {...shared} intent={intent} />}
             {tab === 'products' && <Products {...shared} />}
+            {tab === 'agenda' && withServices && <Agenda {...shared} />}
             {tab === 'purchases' && !(me && me.role === 'staff') && <Purchases goPlan={() => { setSettingsPage('plan'); setSettings(true); }} />}
             {tab === 'admin' && isAdmin && <Admin />}
           </>
