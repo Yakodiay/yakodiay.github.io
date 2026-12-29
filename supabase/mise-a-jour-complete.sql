@@ -5736,6 +5736,7 @@ create policy "Ma boutique" on public.appointments for all to authenticated
   with check (shop_id = (select public.my_shop()));
 
 revoke all on public.appointments from anon;
+revoke all on public.appointments from authenticated;
 grant select, insert, update, delete on public.appointments to authenticated;
 
 drop trigger if exists appointments_require_active on public.appointments;
