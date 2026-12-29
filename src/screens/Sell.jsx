@@ -82,7 +82,9 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   const available = (p) => (p.stock == null ? Infinity : p.stock - (reserved[p.id] || 0) - (cart[p.id] || 0));
 
   const isNew = (p) => p.created_at && Date.now() - Date.parse(p.created_at) < 7 * 86400000;
+  // les prestations ne s'affichent pas dans la grille des ventes (elles s'encaissent depuis l'Agenda)
   const list = products
+    .filter((p) => p.kind !== 'service')
     .filter((p) => !search.trim() || p.name.toLowerCase().includes(search.trim().toLowerCase()) || (p.barcode || '') === search.trim())
     .filter((p) => filter === 'all' ? true
       : filter === 'new' ? isNew(p)

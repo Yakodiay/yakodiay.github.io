@@ -3,6 +3,7 @@ import { useShop } from '../lib/store.jsx';
 import { sb } from '../lib/supabase.js';
 import { errMsg, fmt, fmtTime, normPhone, todayIso } from '../lib/format.js';
 import { langInfo } from '../lib/i18n.js';
+import { canPickContacts, pickContacts, saveContacts } from '../lib/contacts.js';
 import { Button, Card, DateInput, Empty, ErrorText, Field, Icon, Pill, Segmented, Sheet, WhatsAppComposer, useToast } from '../components/ui.jsx';
 
 export const DURATIONS = [15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480];
@@ -61,6 +62,7 @@ export function Agenda({ goSell }) {
   const [view, setView] = useState('today');
   const [form, setForm] = useState(null); // { ...champs, id? }
   const [remind, setRemind] = useState(null);
+  const [confirm, setConfirm] = useState(null); // rendez-vous qui vient d'être enregistré : message WhatsApp à la cliente
 
   const load = useCallback(async () => {
     const from = new Date(); from.setDate(from.getDate() - 60);
@@ -111,12 +113,17 @@ export function Agenda({ goSell }) {
       name: a.customer_name,
       phone: a.customer_phone || '',
       items: svc ? [{ id: svc.id, qty: 1 }] : [],
-      note: a.deposit > 0 ? 'Acompte de ' + fmt(a.deposit) + ' déjà versé pour ce rendez-vous : reste ' + fmt(Math.max(0, (a.price || 0) - a.deposit)) + ' à encaisser.' : '',
+      note: a.deposit > 0 ? 'Acompte de ' + fmt(a.deposit) + ' demandé pour ce rendez-vous : s\'il a déjà été versé, il reste ' + fmt(Math.max(0, (a.price || 0) - a.deposit)) + ' à encaisser.' : '',
     });
   }
   const reminderText = (a) => 'Bonjour ' + a.customer_name + ' 😊 C\'est ' + ((shop && shop.company) || 'nous') + '. Petit rappel de votre rendez-vous'
     + (a.service_name ? ' (' + a.service_name + ')' : '') + ' ' + whenText(a) + '.'
-    + (a.deposit > 0 ? ' Acompte reçu : ' + fmt(a.deposit) + '.' : '')
+    + ' À très bientôt !';
+  const confirmText = (a) => 'Bonjour ' + a.customer_name + ' 😊 C\'est ' + ((shop && shop.company) || 'nous') + '. Votre rendez-vous'
+    + (a.service_name ? ' pour ' + a.service_name : '') + ' est bien noté ' + whenText(a)
+    + (a.duration_min ? ' (durée : ' + fmtDuration(a.duration_min) + ')' : '') + '.'
+    + (a.price ? ' Prix : ' + fmt(a.price) + '.' : '')
+    + (a.deposit > 0 ? ' Pour confirmer votre rendez-vous, merci de verser un acompte de ' + fmt(a.deposit) + '.' : '')
     + ' À très bientôt !';
 
   return (
@@ -150,7 +157,7 @@ export function Agenda({ goSell }) {
                     <div className="muted small" data-notr>
                       {[a.service_name, fmtDuration(a.duration_min), a.price ? fmt(a.price) : ''].filter(Boolean).join(' · ')}
                     </div>
-                    {a.deposit > 0 && <div className="small ok-text">Acompte {fmt(a.deposit)}{a.price ? ' · reste ' + fmt(rest) : ''}</div>}
+                    {a.deposit > 0 && <div className="small ok-text">Acompte demandé {fmt(a.deposit)}{a.price ? ' · reste ' + fmt(rest) : ''}</div>}
                     {a.notes && <div className="muted small" data-notr>{a.notes}</div>}
                     <div className="rdv-actions">
                       {a.customer_phone && a.status === 'prevu' && <button type="button" className="chip" onClick={() => setRemind(a)}><Icon name="chat" size={15} /> Rappel</button>}
@@ -158,6 +165,7 @@ export function Agenda({ goSell }) {
                       {a.status === 'prevu' && endOf(a).getTime() < Date.now() && <button type="button" className="chip" onClick={() => setStatus(a, 'absent')}>Absent</button>}
                       {a.status !== 'prevu' && <button type="button" className="chip" onClick={() => setStatus(a, 'prevu')}><Icon name="refresh" size={15} /> Remettre prévu</button>}
                       <button type="button" className="chip" onClick={() => openEdit(a)} aria-label={'Modifier le rendez-vous de ' + a.customer_name}><Icon name="edit" size={15} /> Modifier</button>
+                      {a.customer_phone && <button type="button" className="chip" onClick={() => saveContacts([{ name: a.customer_name, phone: a.customer_phone }], shop && shop.company)} aria-label={'Enregistrer ' + a.customer_name + ' dans les contacts du téléphone'}><Icon name="contact" size={15} /> Contact</button>}
                     </div>
                   </div>
                 </div>
@@ -168,7 +176,15 @@ export function Agenda({ goSell }) {
 
       {form && <AppointmentSheet form={form} setForm={setForm} services={services} customers={customers || []} list={list}
         onClose={() => setForm(null)}
-        onSaved={(msg) => { setForm(null); toast(msg); load(); }} />}
+        onSaved={(msg, row) => { setForm(null); toast(msg); load(); if (row && row.customer_phone && row.status === 'prevu') setConfirm(row); }} />}
+      {confirm && (
+        <Sheet title="Rendez-vous enregistré" onClose={() => setConfirm(null)}>
+          <p className="muted small">Envoyez la confirmation à {confirm.customer_name} sur WhatsApp{confirm.deposit > 0 ? ', avec la demande d\'acompte' : ''}.</p>
+          <WhatsAppComposer phone={confirm.customer_phone} initial={confirmText(confirm)} label="Envoyer la confirmation sur WhatsApp" />
+          <Button block icon="contact" onClick={() => saveContacts([{ name: confirm.customer_name, phone: confirm.customer_phone }], shop && shop.company)}>Enregistrer {confirm.customer_name} dans mes contacts</Button>
+          <button type="button" className="link muted" onClick={() => setConfirm(null)}>Plus tard</button>
+        </Sheet>
+      )}
       {remind && (
         <Sheet title={'Rappel à ' + remind.customer_name} onClose={() => setRemind(null)}>
           <WhatsAppComposer phone={remind.customer_phone} initial={reminderText(remind)} label="Envoyer le rappel sur WhatsApp" />
@@ -220,10 +236,10 @@ function AppointmentSheet({ form: f, setForm, services, customers, list, onClose
       starts_at: start.toISOString(), duration_min: duration, price, deposit, notes: f.notes.trim(), status: f.status || 'prevu',
     };
     setBusy(true); setErr('');
-    const r = f.id ? await sb.from('appointments').update(row).eq('id', f.id) : await sb.from('appointments').insert(row);
+    const r = f.id ? await sb.from('appointments').update(row).eq('id', f.id).select().single() : await sb.from('appointments').insert(row).select().single();
     setBusy(false);
     if (r.error) return setErr(errMsg(r.error));
-    onSaved(f.id ? 'Rendez-vous modifié' : 'Rendez-vous ajouté');
+    onSaved(f.id ? 'Rendez-vous modifié' : 'Rendez-vous ajouté', r.data || row);
   }
   async function del() {
     if (!window.confirm('Supprimer ce rendez-vous ?')) return;
@@ -235,6 +251,11 @@ function AppointmentSheet({ form: f, setForm, services, customers, list, onClose
   return (
     <Sheet title={f.id ? 'Modifier le rendez-vous' : 'Nouveau rendez-vous'} onClose={onClose}>
       <div className="stack">
+        {canPickContacts() && (
+          <button type="button" className="btn small block contact-pick" onClick={async () => {
+            try { const [c] = await pickContacts(false); if (c) setForm({ ...f, name: c.name, phone: c.phone, customer_id: null }); } catch { /* annulé */ }
+          }}><Icon name="contact" size={18} /> Choisir dans les contacts du téléphone</button>
+        )}
         <Field label="Client">
           <input value={f.name} onChange={(e) => setForm({ ...f, name: e.target.value, customer_id: null })} placeholder="Nom du client" autoComplete="off" />
           {sugg.length > 0 && (
@@ -271,7 +292,7 @@ function AppointmentSheet({ form: f, setForm, services, customers, list, onClose
           </Field>
           <Field label="Prix (FCFA)"><input type="number" inputMode="numeric" min="0" step="500" value={f.price} onChange={set('price')} placeholder="0" /></Field>
         </div>
-        <Field label="Acompte versé (FCFA)" hint="Facultatif : montant déjà reçu à la réservation.">
+        <Field label="Montant de l'acompte (FCFA)" hint="Facultatif : il sera demandé à la cliente dans le message WhatsApp de confirmation.">
           <input type="number" inputMode="numeric" min="0" step="500" value={f.deposit} onChange={set('deposit')} placeholder="0" />
         </Field>
         <Field label="Note (facultatif)"><input value={f.notes} onChange={set('notes')} maxLength={500} placeholder="Ex. apporte ses mèches" /></Field>
@@ -283,7 +304,7 @@ function AppointmentSheet({ form: f, setForm, services, customers, list, onClose
           </Field>
         )}
         <ErrorText>{err}</ErrorText>
-        <Button variant="primary" block icon="save" busy={busy} onClick={save}>Enregistrer</Button>
+        <Button variant="primary" block icon="save" busy={busy} onClick={save}>{f.phone.trim() ? 'Enregistrer et envoyer sur WhatsApp' : 'Enregistrer'}</Button>
         {f.id && <button type="button" className="link-btn danger" onClick={del}><Icon name="trash" size={15} /> Supprimer le rendez-vous</button>}
       </div>
     </Sheet>
