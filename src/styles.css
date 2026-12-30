@@ -1310,3 +1310,8 @@ body.has-install-banner { padding-bottom: 190px; }
 .plan-dur select { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line, #ddd); border-radius: 10px; font-size: 15px; background: #fff; color: inherit; }
 
 .rdv-remise { color: #b45309; font-weight: 600; }
+
+/* Rappels de la veille */
+.rdv-remind-row { align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line, #eee); }
+.rdv-remind-row:first-of-type { border-top: 0; }
+.rdv-remind-row .btn.small { padding: 8px 12px; white-space: nowrap; }
