@@ -11,7 +11,7 @@ import { PhoneForm } from './Login.jsx';
 import { Purchases } from './Purchases.jsx';
 import { Agenda } from './Agenda.jsx';
 import { UpdateButton } from '../components/AppBanners.jsx';
-import { GOLD_PRICE, PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink } from '../lib/plans.js';
+import { GOLD_PRICE, PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink, PLAN_DURATIONS, durationLabel } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
@@ -427,12 +427,25 @@ function PlanCardOwner() {
   const [code, setCode] = useState('');
   const promo = promoPrice(code);
   const proPrice = promo || PRO_PRICE;
-  const ask = (name, price) => 'Bonjour, je souhaite l\'abonnement ' + name + ' Yaltris by Madeyla (' + fmt(price) + ' par mois'
+  const [proMonths, setProMonths] = useState(1);
+  const [premMonths, setPremMonths] = useState(1);
+  const proTotal = proPrice * proMonths;
+  const premTotal = PREMIUM_PRICE * premMonths;
+  const ask = (name, price, months) => 'Bonjour, je souhaite l\'abonnement ' + name + ' Yaltris by Madeyla pour ' + durationLabel(months) + ' (' + fmt(price * months)
+    + (months > 1 ? ', soit ' + fmt(price) + ' par mois' : '')
     + (name === 'Pro' && promo ? ', code promo ' + promoName(code) : '') + '). Boutique : ' + ((shop && shop.company) || '')
     + '. Voici la capture de mon paiement.';
-  const link = (name, price) => (PRO_WHATSAPP
-    ? waLink(PRO_WHATSAPP, ask(name, price))
-    : 'mailto:' + PRO_EMAIL + '?subject=' + encodeURIComponent('Abonnement ' + name) + '&body=' + encodeURIComponent(ask(name, price)));
+  const link = (name, price, months) => (PRO_WHATSAPP
+    ? waLink(PRO_WHATSAPP, ask(name, price, months))
+    : 'mailto:' + PRO_EMAIL + '?subject=' + encodeURIComponent('Abonnement ' + name) + '&body=' + encodeURIComponent(ask(name, price, months)));
+  const durSelect = (value, set, price, label) => (
+    <label className="plan-dur">
+      <span>Durée</span>
+      <select value={value} onChange={(e) => set(Number(e.target.value))} aria-label={'Durée ' + label}>
+        {PLAN_DURATIONS.map((m) => <option key={m} value={m}>{durationLabel(m)} : {fmt(price * m)}</option>)}
+      </select>
+    </label>
+  );
   const status = !info.active
     ? (info.plan === 'trial' ? 'Votre essai gratuit est terminé' : 'Votre abonnement est terminé')
     : info.plan === 'trial'
@@ -459,8 +472,9 @@ function PlanCardOwner() {
           <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code promo" aria-label="Code promo" autoCapitalize="characters" />
           {code.trim() && (promo ? <span className="ok b">Code appliqué ✓</span> : <span className="muted small">Code inconnu</span>)}
         </div>
-        <a className="btn primary block wave-btn" href={waveLink(proPrice)} target="_blank" rel="noopener noreferrer" onClick={() => markWave('pro', proPrice, promo ? promoName(code) : '')}><Icon name="phone" size={18} /> Payer {fmt(proPrice)} avec Wave</a>
-        <a className="btn block" href={link('Pro', proPrice)} target="_blank" rel="noopener noreferrer"><Icon name="star" size={18} /> Envoyer la capture : Pro</a>
+        {durSelect(proMonths, setProMonths, proPrice, 'Pro')}
+        <a className="btn primary block wave-btn" href={waveLink(proTotal)} target="_blank" rel="noopener noreferrer" onClick={() => markWave('pro', proTotal, promo ? promoName(code) : '', proMonths)}><Icon name="phone" size={18} /> Payer {fmt(proTotal)} avec Wave</a>
+        <a className="btn block" href={link('Pro', proPrice, proMonths)} target="_blank" rel="noopener noreferrer"><Icon name="star" size={18} /> Envoyer la capture : Pro</a>
       </div>
       <div className={'plan-box premium' + (info.plan === 'premium' && info.active ? ' current' : '')}>
         <div className="plan-name"><Icon name="store" size={18} /> Premium</div>
@@ -471,8 +485,9 @@ function PlanCardOwner() {
           <li><Icon name="check" size={16} /> Onglet Achats : prix d'achat, dépenses et bénéfice de l'entreprise</li>
         </ul>
         <div className="plan-price"><strong>{fmt(PREMIUM_PRICE)}</strong><span>par mois</span></div>
-        <a className="btn primary block wave-btn" href={waveLink(PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer" onClick={() => markWave('premium', PREMIUM_PRICE, '')}><Icon name="phone" size={18} /> Payer {fmt(PREMIUM_PRICE)} avec Wave</a>
-        <a className="btn block" href={link('Premium', PREMIUM_PRICE)} target="_blank" rel="noopener noreferrer"><Icon name="store" size={18} /> Envoyer la capture : Premium</a>
+        {durSelect(premMonths, setPremMonths, PREMIUM_PRICE, 'Premium')}
+        <a className="btn primary block wave-btn" href={waveLink(premTotal)} target="_blank" rel="noopener noreferrer" onClick={() => markWave('premium', premTotal, '', premMonths)}><Icon name="phone" size={18} /> Payer {fmt(premTotal)} avec Wave</a>
+        <a className="btn block" href={link('Premium', PREMIUM_PRICE, premMonths)} target="_blank" rel="noopener noreferrer"><Icon name="store" size={18} /> Envoyer la capture : Premium</a>
       </div>
       <div className="plan-box gold">
         <div className="plan-name"><Icon name="star" size={18} /> Gold <span className="soon-pill">Bientôt disponible</span></div>
@@ -502,8 +517,8 @@ function PlanCardOwner() {
 
 // Au retour de Wave : « Avez-vous payé ? »
 const WAVE_KEY = 'yak-wave-pending';
-function markWave(plan, amount, promo) {
-  try { localStorage.setItem(WAVE_KEY, JSON.stringify({ plan, amount, promo, at: Date.now() })); } catch { /* ignoré */ }
+function markWave(plan, amount, promo, months) {
+  try { localStorage.setItem(WAVE_KEY, JSON.stringify({ plan, amount, promo, months: months || 1, at: Date.now() })); } catch { /* ignoré */ }
 }
 function WavePrompt() {
   const { actions } = useShop();
@@ -532,7 +547,7 @@ function WavePrompt() {
   async function yes() {
     setBusy(true); setErr('');
     try {
-      await actions.claimPayment(ask.plan, ask.amount, ask.promo);
+      await actions.claimPayment(ask.plan, ask.amount, ask.promo, ask.months || 1);
       toast('Merci ! Nous vérifions votre paiement et activons votre abonnement.');
       close();
     } catch (x) {
@@ -545,7 +560,7 @@ function WavePrompt() {
       <div className="sheet wave-ask">
         <div className="sheet-head"><h3>Avez-vous payé ?</h3></div>
         <div className="sheet-body">
-          <p>Abonnement <b>{ask.plan === 'premium' ? 'Premium' : 'Pro'}</b> : <b>{fmt(ask.amount)}</b> avec Wave{ask.promo ? ' (code ' + ask.promo + ')' : ''}.</p>
+          <p>Abonnement <b>{ask.plan === 'premium' ? 'Premium' : 'Pro'}</b> {durationLabel(ask.months || 1)} : <b>{fmt(ask.amount)}</b> avec Wave{ask.promo ? ' (code ' + ask.promo + ')' : ''}.</p>
           <p className="muted small">Si vous avez payé, touchez Oui : nous vérifions le paiement puis activons votre abonnement.</p>
           <ErrorText>{err}</ErrorText>
           <div className="grid2">

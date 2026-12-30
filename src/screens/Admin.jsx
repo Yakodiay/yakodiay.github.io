@@ -925,6 +925,7 @@ function GroupTemplatesAdmin() {
   );
 }
 
+const durLbl = (m) => (Number(m) === 12 ? '1 an' : (Number(m) || 1) + ' mois');
 // Paiements Wave signalés par les boutiques (« Avez-vous payé ? » → Oui)
 function PaymentClaims({ onDone }) {
   const toast = useToast();
@@ -932,11 +933,14 @@ function PaymentClaims({ onDone }) {
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState('');
   const load = useCallback(() => {
-    sb.rpc('admin_payment_claims').then(({ data, error }) => { if (!error) setRows(data || []); });
+    sb.rpc('admin_payment_claims_v2').then(({ data, error }) => {
+      if (!error) return setRows(data || []);
+      sb.rpc('admin_payment_claims').then((r) => { if (!r.error) setRows(r.data || []); });
+    });
   }, []);
   useEffect(() => { load(); }, [load]);
   async function resolve(c, ok) {
-    if (ok && !window.confirm('Activer ' + (c.plan === 'premium' ? 'Premium' : 'Pro') + ' pour 1 mois chez ' + (c.shop_name || 'cette boutique') + ' ?\n\nVérifiez d\'abord que le paiement de ' + fmt(c.amount) + ' est bien arrivé sur Wave.')) return;
+    if (ok && !window.confirm('Activer ' + (c.plan === 'premium' ? 'Premium' : 'Pro') + ' pour ' + durLbl(c.months) + ' chez ' + (c.shop_name || 'cette boutique') + ' ?\n\nVérifiez d\'abord que le paiement de ' + fmt(c.amount) + ' est bien arrivé sur Wave.')) return;
     setBusy(c.id); setErr('');
     const { data, error } = await sb.rpc('admin_resolve_claim', { p_id: c.id, p_activate: ok });
     setBusy(null);
@@ -953,9 +957,9 @@ function PaymentClaims({ onDone }) {
         <div className="row wrap claim-row" key={c.id}>
           <div className="grow">
             <div className="b" data-notr>{c.shop_name || 'Boutique'}</div>
-            <div className="muted small">{c.plan === 'premium' ? 'Premium' : 'Pro'} · {fmt(c.amount)}{c.promo ? ' · code ' + c.promo : ''} · {fmtDate(c.created_at)} à {fmtTime(c.created_at)}</div>
+            <div className="muted small">{c.plan === 'premium' ? 'Premium' : 'Pro'} · {durLbl(c.months)} · {fmt(c.amount)}{c.promo ? ' · code ' + c.promo : ''} · {fmtDate(c.created_at)} à {fmtTime(c.created_at)}</div>
           </div>
-          <Button small variant="primary" icon="check" busy={busy === c.id} onClick={() => resolve(c, true)}>Activer 1 mois</Button>
+          <Button small variant="primary" icon="check" busy={busy === c.id} onClick={() => resolve(c, true)}>Activer {durLbl(c.months)}</Button>
           <Button small variant="danger-ghost" onClick={() => resolve(c, false)}>Ignorer</Button>
         </div>
       ))}
