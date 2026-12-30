@@ -313,10 +313,10 @@ function VitrineSettings() {
         </>
       ) : (<>
       <div className="m-note">
-        <b>Vos produits sont aussi sur Yaltris Marché</b>
-        <span>Le marché réunit toutes les boutiques Premium. Les clientes commandent en ligne et paient à la réception ; vous recevez une notification et la commande arrive dans Clients › Commandes.</span>
+        <b>Vos produits sont aussi sur Yaltris Market</b>
+        <span>Yaltris Market réunit toutes les boutiques Premium. Les clientes y commandent en ligne et paient à la réception ; vous recevez une notification et la commande arrive dans Clients › Commandes.</span>
         <span>Pour bien apparaître : ajoutez votre <b>logo</b> (carte Factures, plus haut), une <b>photo</b> et une <b>catégorie</b> à chaque produit.</span>
-        <a className="btn small" href={window.location.origin + window.location.pathname + '?marche'} target="_blank" rel="noopener noreferrer"><Icon name="store" size={16} /> Voir Yaltris Marché</a>
+        <a className="btn small" href={window.location.origin + window.location.pathname + '?market'} target="_blank" rel="noopener noreferrer"><Icon name="store" size={16} /> Voir Yaltris Market</a>
       </div>
       <p className="muted small">Votre vitrine à vous : une page publique à partager (WhatsApp, Instagram, TikTok) : vos clients voient vos produits et vous envoient leur commande sur WhatsApp. Elles ne voient ni vos ventes, ni vos clients, ni vos stocks exacts.</p>
       <label className="check">

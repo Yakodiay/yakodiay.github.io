@@ -1,4 +1,4 @@
--- Yaltris Marché : tous les produits des boutiques Premium réunis, commande en ligne, paiement à la réception
+-- Yaltris Market : tous les produits des boutiques Premium réunis, commande en ligne, paiement à la réception
 
 -- 1. Catégorie de chaque produit (choisie par la boutique)
 alter table public.products add column if not exists category text;
@@ -129,7 +129,7 @@ begin
     if exists (select 1 from public.push_subscriptions where shop_id = v_shop.user_id) then
       perform net.http_post(
         url := 'https://dtzzimzymgkycadbhisl.supabase.co/functions/v1/push-send',
-        body := jsonb_build_object('shop_id', v_shop.user_id, 'title', 'Nouvelle commande Yaltris Marché',
+        body := jsonb_build_object('shop_id', v_shop.user_id, 'title', 'Nouvelle commande Yaltris Market',
           'body', left(trim(p_name), 40) || ' : ' || v_n || case when v_n > 1 then ' articles, ' else ' article, ' end || v_total || ' F. Touchez pour gérer la livraison.', 'tab', 'commandes'),
         headers := jsonb_build_object('Content-Type', 'application/json',
           'x-yak-secret', (select value #>> '{}' from public.app_config where key = 'push_secret')));

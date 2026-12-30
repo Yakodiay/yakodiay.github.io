@@ -21,7 +21,7 @@ function ShopLogo({ shop, size = 56 }) {
     : <span className="m-logo m-initial" style={{ width: size, height: size }}>{(shop.name || '?').charAt(0).toUpperCase()}</span>;
 }
 
-/** Yaltris Marché : les produits de toutes les boutiques Premium, commande en ligne, paiement à la réception. */
+/** Yaltris Market : les produits de toutes les boutiques Premium, commande en ligne, paiement à la réception. */
 export function Marche() {
   const [home, setHome] = useState(undefined);
   const [cat, setCat] = useState(null);
@@ -39,7 +39,7 @@ export function Marche() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
 
-  useEffect(() => { document.title = 'Yaltris Marché'; }, []);
+  useEffect(() => { document.title = 'Yaltris Market'; }, []);
   useEffect(() => {
     if (!sb) return setHome(null);
     sb.rpc('market_home').then(({ data, error }) => setHome(error ? null : data || { shops: [], categories: {} }));
@@ -109,7 +109,7 @@ export function Marche() {
       <header className="v-top m-top">
         <div className="v-brand">
           <img src="./icon.svg" alt="" width="36" height="36" />
-          <div><strong>Yaltris Marché</strong><span>Les boutiques de nos adhérentes</span></div>
+          <div><strong>Yaltris Market</strong><span>Les boutiques de nos adhérentes</span></div>
         </div>
         <LangPicker light />
       </header>
@@ -123,7 +123,7 @@ export function Marche() {
         </div>
 
         {!shops.length ? (
-          <div className="empty-art small"><span>Les boutiques arrivent bientôt sur Yaltris Marché.</span></div>
+          <div className="empty-art small"><span>Les boutiques arrivent bientôt sur Yaltris Market.</span></div>
         ) : (<>
           <div className="section-head"><h3>Nos boutiques</h3><span className="muted">{plural(shops.length, 'boutique', 'boutiques')}</span></div>
           <div className="m-shops">
@@ -171,7 +171,7 @@ export function Marche() {
 
         <p className="v-foot">Paiement à la réception · Livraison par chaque boutique</p>
         <nav className="v-legal" aria-label="Informations légales">
-          <a href="./confidentialite.html#marche">Confidentialité</a>
+          <a href="./confidentialite.html#market">Confidentialité</a>
           <a href="./conditions.html#vitrine">Conditions</a>
           <a href="./mentions-legales.html">Mentions légales</a>
         </nav>
@@ -229,7 +229,7 @@ export function Marche() {
               {err && <p className="error">{err}</p>}
               <button type="button" className="btn primary block" disabled={busy} onClick={order}>{busy ? 'Envoi…' : 'Valider ma commande · ' + fmt(total)}</button>
               <p className="muted small center"><b>Paiement à la réception.</b> Les frais de livraison éventuels vous sont indiqués par la boutique.</p>
-              <p className="form-notice">Votre prénom, votre téléphone et votre adresse sont transmis uniquement aux boutiques de votre panier, pour traiter votre commande. <a href="./confidentialite.html#marche" target="_blank" rel="noopener">En savoir plus</a></p>
+              <p className="form-notice">Votre prénom, votre téléphone et votre adresse sont transmis uniquement aux boutiques de votre panier, pour traiter votre commande. <a href="./confidentialite.html#market" target="_blank" rel="noopener">En savoir plus</a></p>
             </div>
           )}
         </Sheet>,

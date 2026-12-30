@@ -215,7 +215,7 @@ export function Products() {
             </div>
             {f.kind !== 'service' && (
               <label className="lf">
-                <span>Catégorie (Yaltris Marché)</span>
+                <span>Catégorie (Yaltris Market)</span>
                 <select value={f.category} onChange={set('category')} aria-label="Catégorie du produit">
                   <option value="">Choisir…</option>
                   {CATEGORIES.filter((c) => c.id !== 'prestations').map((c) => <option key={c.id} value={c.id}>{c.emoji} {c.label}</option>)}

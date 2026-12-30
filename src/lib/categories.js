@@ -1,4 +1,4 @@
-// Catégories de Yaltris Marché (même liste que la contrainte SQL products_category_chk)
+// Catégories de Yaltris Market (même liste que la contrainte SQL products_category_chk)
 export const CATEGORIES = [
   { id: 'mode', label: 'Mode et vêtements', emoji: '👗' },
   { id: 'beaute', label: 'Beauté et soins', emoji: '💄' },

@@ -10,7 +10,7 @@ import { Vitrine } from './screens/Vitrine.jsx';
 import { Marche } from './screens/Marche.jsx';
 
 const VITRINE = new URLSearchParams(window.location.search).get('b');
-const MARCHE = new URLSearchParams(window.location.search).has('marche');
+const MARCHE = ['market', 'marche'].some((k) => new URLSearchParams(window.location.search).has(k));
 
 function Recovery({ onDone }) {
   const toast = useToast();

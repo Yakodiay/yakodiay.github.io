@@ -1316,7 +1316,7 @@ body.has-install-banner { padding-bottom: 190px; }
 .rdv-remind-row:first-of-type { border-top: 0; }
 .rdv-remind-row .btn.small { padding: 8px 12px; white-space: nowrap; }
 
-/* Yaltris Marché */
+/* Yaltris Market */
 .m-top .v-brand img { border-radius: 10px; }
 .m-shops { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 10px; scroll-snap-type: x mandatory; }
 .m-shop { flex: 0 0 auto; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font: inherit; color: inherit; scroll-snap-align: start; cursor: pointer; }

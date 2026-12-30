@@ -10,7 +10,7 @@ const STATUS = {
   annulee: { label: 'Annulée', tone: '' },
 };
 
-/** Commandes reçues sur Yaltris Marché (rechargées toutes les minutes). */
+/** Commandes reçues sur Yaltris Market (rechargées toutes les minutes). */
 export function useMarketOrders() {
   const [orders, setOrders] = useState([]);
   const load = useCallback(async () => {
@@ -38,7 +38,7 @@ export function MarketOrdersBanner({ go }) {
   return (
     <button type="button" className="m-alert" onClick={() => go('clients', { view: 'orders' })}>
       <Icon name="cart" size={20} />
-      <span><b>{n === 1 ? '1 nouvelle commande' : n + ' nouvelles commandes'}</b> sur Yaltris Marché</span>
+      <span><b>{n === 1 ? '1 nouvelle commande' : n + ' nouvelles commandes'}</b> sur Yaltris Market</span>
       <span className="m-alert-go">Voir</span>
     </button>
   );
@@ -58,20 +58,20 @@ export function MarketOrders({ goSell, shop }) {
   }
   const lines = (o) => (o.items || []).map((i) => '• ' + i.qty + ' × ' + i.name + ' (' + fmt(i.price * i.qty) + ')').join('\n');
   const acceptText = (o) => 'Bonjour ' + o.customer_name + ', ici ' + ((shop && shop.company) || 'la boutique') + ' 😊 Nous avons bien reçu votre commande n° ' + o.code
-    + ' sur Yaltris Marché :\n' + lines(o) + '\nTotal : ' + fmt(o.total) + '\nLivraison à : ' + o.address + '\nÀ quel moment êtes-vous disponible pour la livraison ? Paiement à la réception.';
+    + ' sur Yaltris Market :\n' + lines(o) + '\nTotal : ' + fmt(o.total) + '\nLivraison à : ' + o.address + '\nÀ quel moment êtes-vous disponible pour la livraison ? Paiement à la réception.';
   const cancelText = (o) => 'Bonjour ' + o.customer_name + ', ici ' + ((shop && shop.company) || 'la boutique') + '. Désolée, nous ne pouvons pas honorer votre commande n° ' + o.code + ' pour le moment. Merci de votre compréhension.';
 
   function cash(o) {
     goSell({
       name: o.customer_name, phone: normPhone(o.customer_phone),
       items: (o.items || []).map((i) => ({ id: i.id, qty: i.qty })),
-      note: 'Commande Yaltris Marché n° ' + o.code + ', livrée à : ' + o.address + (o.note ? ' (note : ' + o.note + ')' : '') + '.',
+      note: 'Commande Yaltris Market n° ' + o.code + ', livrée à : ' + o.address + (o.note ? ' (note : ' + o.note + ')' : '') + '.',
     });
     setStatus(o, 'livree');
   }
 
   return (
-    <Card title="Commandes Yaltris Marché" icon="cart" tone="violet" right={<button type="button" className="linkish" onClick={() => setShowAll(!showAll)}>{showAll ? 'En cours' : 'Toutes'}</button>}>
+    <Card title="Commandes Yaltris Market" icon="cart" tone="violet" right={<button type="button" className="linkish" onClick={() => setShowAll(!showAll)}>{showAll ? 'En cours' : 'Toutes'}</button>}>
       {!shown.length && <p className="muted small">Aucune commande en cours.</p>}
       {shown.map((o) => {
         const st = STATUS[o.status] || STATUS.nouvelle;
