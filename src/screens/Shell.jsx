@@ -146,7 +146,7 @@ function NotifAsk() {
 
 // Réglages des notifications : une case par onglet
 function NotificationSettings() {
-  const { isAdmin, me } = useShop();
+  const { isAdmin, me, shop, actions } = useShop();
   const isStaff = me && me.role === 'staff';
   const toast = useToast();
   const [prefs, setP] = useState(getPrefs());
@@ -164,6 +164,18 @@ function NotificationSettings() {
   return (
     <>
       <h4 className="sub">Notifications</h4>
+      {!isStaff && shop && shop.sells_services && (
+        <div className="notif-list">
+          <label className="notif-row">
+            <span className="notif-ico"><Icon name="calendar" size={18} /></span>
+            <span className="notif-txt"><b>Rappels des rendez-vous la veille</b><small>Chaque soir à 18h, la liste des clientes de demain : un appui par cliente envoie le rappel WhatsApp.</small></span>
+            <input type="checkbox" className="switch" checked={!!shop.auto_reminders} onChange={async (e) => {
+              const on = e.target.checked;
+              try { await actions.updateShop({ auto_reminders: on }); toast(on ? 'Rappels de la veille activés' : 'Rappels de la veille désactivés'); } catch (x) { toast(errMsg(x)); }
+            }} aria-label="Rappels des rendez-vous la veille" />
+          </label>
+        </div>
+      )}
       {perm === 'unsupported' ? (
         <p className="muted small">Ce navigateur ne gère pas les notifications. Sur iPhone, ajoutez d'abord Yaltris à l'écran d'accueil (Partager → Sur l'écran d'accueil), puis ouvrez-le depuis l'icône.</p>
       ) : perm === 'denied' ? (
@@ -878,16 +890,6 @@ function Settings({ onClose, unread, startPage, reqCount }) {
               try { await actions.updateShop({ sells_services: on }); toast(on ? 'Prestations et Agenda activés' : 'Prestations désactivées'); } catch (x) { toast(errMsg(x)); }
             }} aria-label="Je vends aussi des prestations" />
           </label>
-          {shop && shop.sells_services && (
-            <label className="set-row set-switch">
-              <span className="set-ico orange"><Icon name="bell" size={18} /></span>
-              <span className="set-label">Rappels des rendez-vous la veille<small className="muted set-sub">Chaque soir à 18h, une notification vous rappelle les clientes de demain : un appui par cliente envoie le rappel WhatsApp</small></span>
-              <input type="checkbox" className="switch" checked={!!shop.auto_reminders} onChange={async (e) => {
-                const on = e.target.checked;
-                try { await actions.updateShop({ auto_reminders: on }); toast(on ? 'Rappels de la veille activés. Pensez à autoriser les notifications.' : 'Rappels de la veille désactivés'); } catch (x) { toast(/auto_reminders|schema cache/i.test(String(x && x.message)) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(x)); }
-              }} aria-label="Rappels des rendez-vous la veille" />
-            </label>
-          )}
         </div>
       )}
       <div className="set-group">

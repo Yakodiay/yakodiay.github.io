@@ -3,7 +3,7 @@ import { useShop } from '../lib/store.jsx';
 import { sb } from '../lib/supabase.js';
 import { isPremium } from '../lib/plans.js';
 import { errMsg, fmt, fmtDate, fmtTime, imageToDataUrl, plural } from '../lib/format.js';
-import { Button, Card, Empty, ErrorText, Field, Icon, Thumb, useToast } from '../components/ui.jsx';
+import { Button, Card, Empty, ErrorText, Field, Icon, Segmented, Thumb, useToast } from '../components/ui.jsx';
 import { Scanner } from '../components/Scanner.jsx';
 import { parseProducts, planImport, readTable } from '../lib/importProducts.js';
 import { exportProducts } from '../lib/exports.js';
@@ -376,7 +376,10 @@ export function Products() {
 
 // ---------------------------------------------------------------- Import d'une liste de produits
 function ImportProducts() {
-  const { products, actions } = useShop();
+  const { products, actions, shop } = useShop();
+  const withServices = !!(shop && shop.sells_services);
+  const [mode, setMode] = useState('product');
+  const svc = withServices && mode === 'service';
   const toast = useToast();
   const [plan, setPlan] = useState(null);
   const [fileName, setFileName] = useState('');
@@ -394,10 +397,10 @@ function ImportProducts() {
     try {
       setBusy(true);
       const table = await readTable(file).finally(() => setBusy(false));
-      const { rows, errors: errs } = parseProducts(table);
-      if (!rows.length) return setErr("Aucun produit trouvé. Le fichier doit avoir une colonne « Nom » (ou « Produit »), et si possible « Prix » et « Stock ».");
+      const { rows, errors: errs } = parseProducts(table, { service: svc });
+      if (!rows.length) return setErr(svc ? "Aucune prestation trouvée. Le fichier doit avoir une colonne « Prestation » (ou « Nom »), et si possible « Prix » et « Durée »." : "Aucun produit trouvé. Le fichier doit avoir une colonne « Nom » (ou « Produit »), et si possible « Prix » et « Stock ».");
       setErrors(errs);
-      setPlan(planImport(rows, products));
+      setPlan(planImport(rows, products, { service: svc }));
     } catch (x) {
       setErr(x.message || 'Fichier illisible.');
     }
@@ -406,15 +409,26 @@ function ImportProducts() {
     setBusy(true); setErr(''); setProg([0, plan.add.length + plan.update.length]);
     try {
       const n = await actions.importProducts(plan, (d, t) => setProg([d, t]));
-      toast(plural(n, 'produit importé', 'produits importés'));
+      toast(plan.service ? plural(n, 'prestation importée', 'prestations importées') : plural(n, 'produit importé', 'produits importés'));
       setPlan(null); setFileName(''); setErrors([]);
     } catch (x) {
       setErr(errMsg(x) + ' — relancez l\'import : les produits déjà ajoutés ne seront pas recréés.');
     }
     setBusy(false); setProg(null);
   }
+  const services = products.filter((p) => p.kind === 'service' && !p.archived);
+  const goods = products.filter((p) => p.kind !== 'service');
   function template() {
-    if (products.length) return exportProducts(products);
+    if (svc) {
+      const rows = services.length ? services.map((p) => [p.name, p.price, fmtDuration(p.duration_min || 60)]) : [['Exemple : Tresses africaines', 15000, '2 h'], ['Exemple : Manucure', 5000, '45 min']];
+      const csv = '\uFEFFPrestation;Prix (FCFA);Durée\r\n' + rows.map((r) => r.map((c) => String(c).replace(/;/g, ',')).join(';')).join('\r\n') + '\r\n';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = services.length ? 'mes-prestations.csv' : 'modele-prestations.csv';
+      a.click();
+      return;
+    }
+    if (goods.length) return exportProducts(goods);
     const csv = '\uFEFFProduit;Prix (FCFA);Stock\r\nExemple : Savon karité;1500;20\r\n';
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -424,14 +438,23 @@ function ImportProducts() {
   const fmtStock = (v) => (v == null ? 'illimité' : v);
   return (
     <Card collapsible defaultOpen={false} title="Importer une liste (Excel, Word, PDF)" icon="upload" tone="green">
+      {withServices && (
+        <Segmented value={mode} onChange={(m) => { setMode(m); setPlan(null); setFileName(''); setErrors([]); setErr(''); }} options={[{ id: 'product', label: 'Produits' }, { id: 'service', label: 'Prestations' }]} />
+      )}
+      {svc ? (
+        <p className="muted small">
+          Ajoutez ou mettez à jour toutes vos prestations d'un coup avec un fichier <b>Excel, Word, PDF</b> ou CSV : un tableau avec les colonnes <b>Prestation</b>, <b>Prix</b> et <b>Durée</b> (ex. « 2 h », « 45 min », « 1h30 »), ou une liste « Prestation – prix – durée » ligne par ligne. Sans durée, elle est mise à 1 h.
+        </p>
+      ) : (
       <p className="muted small">
         Ajoutez ou mettez à jour tous vos produits d'un coup avec un fichier <b>Excel, Word, PDF</b> ou CSV : un tableau avec les colonnes <b>Produit</b>, <b>Prix</b> et <b>Stock</b>, ou une liste « Produit – prix – stock » ligne par ligne. Les produits qui existent déjà gardent leur fiche : seuls le prix et le stock sont mis à jour.
       </p>
+      )}
       <div className="grid2">
         <Button block icon="upload" onClick={() => inputRef.current && inputRef.current.click()}>Choisir le fichier</Button>
-        <Button block icon="download" onClick={template}>{products.length ? 'Ma liste actuelle' : 'Modèle à remplir'}</Button>
+        <Button block icon="download" onClick={template}>{(svc ? services.length : goods.length) ? 'Ma liste actuelle' : 'Modèle à remplir'}</Button>
       </div>
-      <p className="muted small">Astuce : téléchargez « Ma liste actuelle », corrigez les stocks dans Excel, puis importez le fichier.</p>
+      <p className="muted small">Astuce : téléchargez « Ma liste actuelle », corrigez {svc ? 'les prix et les durées' : 'les stocks'} dans Excel, puis importez le fichier.</p>
       <input ref={inputRef} type="file" accept=".xlsx,.csv,.txt,.docx,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={pick} />
       <ErrorText>{err}</ErrorText>
       {plan && (
@@ -448,11 +471,11 @@ function ImportProducts() {
           {(plan.add.length > 0 || plan.update.length > 0) && (
             <details className="import-preview">
               <summary>Voir le détail</summary>
-              {plan.add.slice(0, 40).map((p) => <div className="row small" key={'a' + p.name}><span className="grow">+ {p.name}</span><span>{fmt(p.price)} · {fmtStock(p.stock)}</span></div>)}
+              {plan.add.slice(0, 40).map((p) => <div className="row small" key={'a' + p.name}><span className="grow">+ {p.name}</span><span>{fmt(p.price)} · {plan.service ? fmtDuration(p.duration) : fmtStock(p.stock)}</span></div>)}
               {plan.update.slice(0, 40).map((u) => (
                 <div className="row small" key={'u' + u.id}>
                   <span className="grow">{u.name}</span>
-                  <span>{u.price != null ? fmt(u.oldPrice) + ' → ' + fmt(u.price) : ''}{u.price != null && u.stock != null ? ' · ' : ''}{u.stock != null ? 'stock ' + fmtStock(u.oldStock) + ' → ' + u.stock : ''}</span>
+                  <span>{[u.price != null ? fmt(u.oldPrice) + ' → ' + fmt(u.price) : '', u.stock != null ? 'stock ' + fmtStock(u.oldStock) + ' → ' + u.stock : '', u.duration != null ? fmtDuration(u.oldDuration || 60) + ' → ' + fmtDuration(u.duration) : ''].filter(Boolean).join(' · ')}</span>
                 </div>
               ))}
             </details>
