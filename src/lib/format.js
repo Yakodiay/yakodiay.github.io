@@ -46,7 +46,7 @@ export function normPhone(p) {
   let d = String(p || '').replace(/\D/g, '');
   if (!d) return '';
   if (d.startsWith('00')) d = d.slice(2); // 00 33 … ou 00 221 …
-  if (d.length === 9) return '221' + d; // numéro sénégalais sans indicatif
+  if (d.length === 9) return (d[0] === '6' ? '224' : '221') + d; // sans indicatif : Guinée (6…) ou Sénégal
   if (d.length === 10 && d[0] === '0') return '33' + d.slice(1); // numéro français 06 / 07 …
   return d;
 }

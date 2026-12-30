@@ -332,7 +332,7 @@ export function Login() {
     setErr(''); setOk('');
     if (!sb) return setErr('Application non configurée.');
     if (step === 'form' && company.trim().length < 2) return setErr('Saisissez le nom de votre entreprise.');
-    if (!telValid(phone)) return setErr('Saisissez un numéro de téléphone valide (ex. 77 123 45 67).');
+    if (!telValid(phone)) return setErr('Saisissez un numéro de téléphone valide (ex. 77 123 45 67, ou +224 621 23 45 67 en Guinée).');
     setBusy(true);
     try {
       if (mode === 'login') {
@@ -508,7 +508,7 @@ export function PhoneForm({ info, onDone, inSettings }) {
     if (e) e.preventDefault();
     setErr('');
     if (owner && company.trim().length < 2) return setErr('Saisissez le nom de votre entreprise.');
-    if (!telValid(phone)) return setErr('Saisissez un numéro de téléphone valide (ex. 77 123 45 67).');
+    if (!telValid(phone)) return setErr('Saisissez un numéro de téléphone valide (ex. 77 123 45 67, ou +224 621 23 45 67 en Guinée).');
     setBusy(true);
     try {
       if (step === 'form') {

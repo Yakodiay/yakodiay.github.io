@@ -5,7 +5,8 @@ export function telNorm(p) {
   let d = String(p || '').replace(/\D/g, '');
   if (!d) return '';
   if (d.startsWith('00')) d = d.slice(2);
-  if (d.length === 9) d = '221' + d;
+  // 9 chiffres sans indicatif : Guinée si le numéro commence par 6 (62x, 66x…), sinon Sénégal
+  if (d.length === 9) d = (d[0] === '6' ? '224' : '221') + d;
   return d;
 }
 export function telValid(p) {
