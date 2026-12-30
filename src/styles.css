@@ -1303,3 +1303,8 @@ body.has-install-banner { padding-bottom: 190px; }
 @media (min-width: 560px) { .tabs.scroll button { flex: 1 0 76px; } }
 
 .install-steps .ios-share { vertical-align: -2px; color: #2563eb; }
+
+/* Durée d'abonnement */
+.plan-dur { display: flex; align-items: center; gap: 10px; margin: 8px 0 10px; }
+.plan-dur span { font-weight: 600; font-size: 14px; }
+.plan-dur select { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line, #ddd); border-radius: 10px; font-size: 15px; background: #fff; color: inherit; }
