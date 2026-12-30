@@ -383,7 +383,15 @@ export function ShopProvider({ user, children }) {
         await reload();
         return r;
       },
-      claimPayment: (plan, amount, promo) => q(sb.rpc('claim_payment', { p_plan: plan, p_amount: amount, p_promo: promo || '' })),
+      claimPayment: async (plan, amount, promo, months) => {
+        const m = months || 1;
+        try {
+          return await q(sb.rpc('claim_payment_months', { p_plan: plan, p_amount: amount, p_promo: promo || '', p_months: m }));
+        } catch (x) {
+          if (m === 1 && /could not find|claim_payment_months/i.test(String(x && x.message))) return q(sb.rpc('claim_payment', { p_plan: plan, p_amount: amount, p_promo: promo || '' }));
+          throw x;
+        }
+      },
       transferStock: (productId, staffId, qty) =>
         after(() => q(sb.rpc('transfer_stock', { p_product_id: productId, p_staff_id: staffId, p_qty: qty }))),
       async updateProduct(id, p, stockChanged) {

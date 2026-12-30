@@ -7,6 +7,9 @@ export const PREMIUM_PRICE = 10000; // FCFA par mois : Pro + vitrine publique + 
 // Codes promo (forfait Pro) : prix mensuel réduit
 export const PROMO_CODES = { DEBBO2027: 5000, A3J2027: 5000 };
 export const promoPrice = (code) => PROMO_CODES[String(code || '').replace(/\s+/g, '').toUpperCase()] || null;
+// Durées d'abonnement payables d'un coup
+export const PLAN_DURATIONS = [1, 3, 6, 12];
+export const durationLabel = (m) => (m === 12 ? '1 an' : m + ' mois');
 export const promoName = (code) => String(code || '').replace(/\s+/g, '').toUpperCase();
 // Numéro WhatsApp qui reçoit les demandes d'abonnement
 export const PRO_WHATSAPP = '221782294801';
