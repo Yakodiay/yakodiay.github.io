@@ -346,8 +346,10 @@ export function ShopProvider({ user, children }) {
         try {
           for (let i = 0; i < plan.add.length; i += 50) {
             const chunk = plan.add.slice(i, i + 50);
-            const rows = await q(sb.from('products').insert(chunk.map((p) => ({ name: p.name, price: p.price || 0, stock: p.stock }))).select('id, name'));
-            if (staff) {
+            const rows = await q(sb.from('products').insert(chunk.map((p) => (plan.service
+              ? { name: p.name, price: p.price || 0, stock: null, kind: 'service', duration_min: p.duration || 60 }
+              : { name: p.name, price: p.price || 0, stock: p.stock }))).select('id, name'));
+            if (staff && !plan.service) {
               for (const row of rows || []) {
                 const p = chunk.find((c) => c.name === row.name);
                 if (p && p.stock != null) await q(sb.rpc('set_stock', { p_product_id: row.id, p_stock: p.stock }));
@@ -357,7 +359,12 @@ export function ShopProvider({ user, children }) {
             if (onProgress) onProgress(done, total);
           }
           for (const u of plan.update) {
-            if (u.price != null) await q(sb.from('products').update({ price: u.price, updated_at: new Date().toISOString() }).eq('id', u.id));
+            if (u.price != null || u.duration != null) {
+              const f = { updated_at: new Date().toISOString() };
+              if (u.price != null) f.price = u.price;
+              if (u.duration != null) f.duration_min = u.duration;
+              await q(sb.from('products').update(f).eq('id', u.id));
+            }
             if (u.stock != null) await q(sb.rpc('set_stock', { p_product_id: u.id, p_stock: u.stock }));
             done++;
             if (onProgress) onProgress(done, total);

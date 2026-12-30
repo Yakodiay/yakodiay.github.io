@@ -272,17 +272,36 @@ const HEAD = {
   name: ['nom', 'produit', 'designation', 'article', 'libelle', 'name', 'product'],
   price: ['prix', 'pu', 'price', 'tarif', 'prix de vente', 'prix unitaire'],
   stock: ['stock', 'quantite', 'qte', 'qty', 'quantity', 'recompte', 'stock actuel'],
+  duration: ['duree', 'temps', 'duration', 'minutes', 'min'],
 };
+const SERVICE_NAME = ['prestation', 'service', 'soin', 'coiffure'];
+
+/** Durée d'une prestation en minutes : « 1h30 », « 2 h », « 45 min », « 90 », « 1:30 ». Vide : null. */
+export function parseDuration(v) {
+  const s = normName(v).replace(/\s+/g, '');
+  if (!s || s === '-' || s === '?') return null;
+  let m = s.match(/^(\d+)(?:h|heures?|:)(\d{1,2})?(?:min|mn|m)?$/);
+  if (m) return Number(m[1]) * 60 + Number(m[2] || 0);
+  m = s.match(/^(\d+(?:[.,]\d+)?)(min|mn|minutes?|m)?$/);
+  if (m) {
+    const n = Number(m[1].replace(',', '.'));
+    if (!Number.isFinite(n)) return NaN;
+    // sans unité, un petit nombre veut dire des heures (« 2 » = 2 h, « 1,5 » = 1 h 30)
+    return Math.round(!m[2] && n <= 12 ? n * 60 : n);
+  }
+  return NaN;
+}
 const isHead = (cell, keys) => { const c = normName(cell); return keys.some((k) => c === k || c.startsWith(k + ' ') || c.startsWith(k + '(')); };
 
 /** Repère les colonnes Nom / Prix / Stock et renvoie les produits trouvés. */
-export function parseProducts(table) {
+export function parseProducts(table, opts = {}) {
+  const service = !!opts.service;
   const rows = table.filter((r) => r.some((c) => String(c).trim()));
   let head = -1;
   let col = {};
   for (let i = 0; i < Math.min(10, rows.length); i++) {
     const r = rows[i];
-    const name = r.findIndex((c) => isHead(c, HEAD.name));
+    const name = r.findIndex((c) => isHead(c, service ? [...SERVICE_NAME, ...HEAD.name] : HEAD.name));
     if (name >= 0) {
       head = i;
       col = { name, price: r.findIndex((c) => isHead(c, HEAD.price)), stock: -1 };
@@ -291,12 +310,14 @@ export function parseProducts(table) {
       const rec = r.findIndex((c) => isHead(c, ['recompte']));
       col.stock = st;
       col.recount = rec;
+      col.duration = service ? r.findIndex((c) => isHead(c, HEAD.duration)) : -1;
+      if (service) { col.stock = -1; col.recount = -1; }
       break;
     }
   }
   if (head < 0) {
     // sans en-tête : 1re colonne de texte = nom, puis prix, puis stock
-    col = { name: 0, price: 1, stock: 2, recount: -1 };
+    col = service ? { name: 0, price: 1, stock: -1, recount: -1, duration: 2 } : { name: 0, price: 1, stock: 2, recount: -1, duration: -1 };
   }
   const out = [];
   const errors = [];
@@ -307,11 +328,13 @@ export function parseProducts(table) {
     const price = col.price >= 0 ? parseNum(r[col.price]) : null;
     let stock = col.stock >= 0 ? parseNum(r[col.stock]) : null;
     if (col.recount >= 0) { const rc = parseNum(r[col.recount]); if (rc != null && !Number.isNaN(rc)) stock = rc; }
+    const duration = col.duration >= 0 ? parseDuration(r[col.duration]) : null;
     // une ligne sans prix ni stock est un titre de catégorie
-    if (price == null && stock == null && r.filter((c) => String(c).trim()).length === 1) return;
+    if (price == null && stock == null && duration == null && r.filter((c) => String(c).trim()).length === 1) return;
     if (Number.isNaN(price) || (price != null && price < 0)) { errors.push('Ligne ' + line + ' (' + name + ') : prix illisible'); return; }
     if (Number.isNaN(stock) || (stock != null && stock < 0)) { errors.push('Ligne ' + line + ' (' + name + ') : stock illisible'); return; }
-    out.push({ name: name.slice(0, 120), price, stock });
+    if (Number.isNaN(duration) || (duration != null && (duration < 5 || duration > 1440))) { errors.push('Ligne ' + line + ' (' + name + ') : durée illisible'); return; }
+    out.push(service ? { name: name.slice(0, 120), price, stock: null, duration } : { name: name.slice(0, 120), price, stock });
   });
   // doublons dans le fichier : la dernière ligne gagne
   const seen = new Map();
@@ -320,12 +343,21 @@ export function parseProducts(table) {
 }
 
 /** Compare le fichier au catalogue : nouveaux produits, mises à jour, inchangés. */
-export function planImport(rows, products) {
-  const byName = new Map(products.filter((p) => !p.archived).map((p) => [normName(p.name), p]));
-  const plan = { add: [], update: [], same: 0 };
+export function planImport(rows, products, opts = {}) {
+  const service = !!opts.service;
+  const list = products.filter((p) => !p.archived && (service ? p.kind === 'service' : p.kind !== 'service'));
+  const byName = new Map(list.map((p) => [normName(p.name), p]));
+  const plan = { add: [], update: [], same: 0, service };
   for (const r of rows) {
     const p = byName.get(normName(r.name));
-    if (!p) { plan.add.push({ ...r, price: r.price ?? 0 }); continue; }
+    if (!p) { plan.add.push({ ...r, price: r.price ?? 0, ...(service ? { duration: r.duration || 60 } : {}) }); continue; }
+    if (service) {
+      const price = r.price != null && r.price !== p.price ? r.price : null;
+      const duration = r.duration != null && r.duration !== p.duration_min ? r.duration : null;
+      if (price == null && duration == null) plan.same++;
+      else plan.update.push({ id: p.id, name: p.name, price, duration, oldPrice: p.price, oldDuration: p.duration_min, stock: null });
+      continue;
+    }
     const price = r.price != null && r.price !== p.price ? r.price : null;
     const stock = r.stock != null && r.stock !== p.stock ? r.stock : null;
     if (price == null && stock == null) plan.same++;
