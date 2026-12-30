@@ -878,6 +878,16 @@ function Settings({ onClose, unread, startPage, reqCount }) {
               try { await actions.updateShop({ sells_services: on }); toast(on ? 'Prestations et Agenda activés' : 'Prestations désactivées'); } catch (x) { toast(errMsg(x)); }
             }} aria-label="Je vends aussi des prestations" />
           </label>
+          {shop && shop.sells_services && (
+            <label className="set-row set-switch">
+              <span className="set-ico orange"><Icon name="bell" size={18} /></span>
+              <span className="set-label">Rappels des rendez-vous la veille<small className="muted set-sub">Chaque soir à 18h, une notification vous rappelle les clientes de demain : un appui par cliente envoie le rappel WhatsApp</small></span>
+              <input type="checkbox" className="switch" checked={!!shop.auto_reminders} onChange={async (e) => {
+                const on = e.target.checked;
+                try { await actions.updateShop({ auto_reminders: on }); toast(on ? 'Rappels de la veille activés. Pensez à autoriser les notifications.' : 'Rappels de la veille désactivés'); } catch (x) { toast(/auto_reminders|schema cache/i.test(String(x && x.message)) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(x)); }
+              }} aria-label="Rappels des rendez-vous la veille" />
+            </label>
+          )}
         </div>
       )}
       <div className="set-group">
@@ -1054,7 +1064,10 @@ export function Shell() {
       if (e.data.tab === 'equipe') { setSettingsPage('team'); setSettings(true); } else if (e.data.tab === 'messages') setChatOpen(true); else setTab(e.data.tab);
     };
     // ouverture par une notification push (appli fermée) : ?tab=messages
-    try { if (new URLSearchParams(window.location.search).get('tab') === 'messages') setChatOpen(true); } catch { /* ignoré */ }
+    try {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t === 'messages') setChatOpen(true); else if (t === 'agenda') setTab('agenda');
+    } catch { /* ignoré */ }
     // abonnement push (si les notifications sont autorisées)
     syncPush(sb);
     navigator.serviceWorker.addEventListener('message', onMsg);

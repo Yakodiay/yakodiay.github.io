@@ -91,6 +91,14 @@ export function Agenda({ goSell }) {
     });
     return g;
   }, [shown]);
+  // Rappels de la veille : rendez-vous de demain pas encore rappelés (option « Rappels la veille »)
+  const tomorrow = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + 1); return isoOf(d); }, [today]);
+  const toRemind = list.filter((a) => a.status === 'prevu' && a.customer_phone && !a.reminded_at && isoOf(new Date(a.starts_at)) === tomorrow);
+  async function markReminded(a) {
+    const at = new Date().toISOString();
+    setList((l) => l.map((x) => (x.id === a.id ? { ...x, reminded_at: at } : x)));
+    await sb.from('appointments').update({ reminded_at: at }).eq('id', a.id);
+  }
   const todayCount = list.filter((a) => isoOf(new Date(a.starts_at)) === today && a.status === 'prevu').length;
 
   function openNew() { setForm(blankForm(services)); }
@@ -137,6 +145,20 @@ export function Agenda({ goSell }) {
         {!services.length && <p className="muted small" style={{ marginTop: 10 }}>Astuce : ajoutez vos prestations (avec leur prix et leur durée) dans l'onglet Catalogue pour les choisir ici en un geste.</p>}
       </Card>
 
+      {shop && shop.auto_reminders && toRemind.length > 0 && (
+        <Card title="Rappels à envoyer pour demain" icon="bell" tone="violet" className="rdv-remind" right={<Pill tone="warn">{toRemind.length}</Pill>}>
+          <p className="muted small">Un appui par cliente : WhatsApp s'ouvre avec le rappel prêt, il ne reste qu'à envoyer.</p>
+          {toRemind.map((a) => (
+            <div className="row rdv-remind-row" key={a.id}>
+              <div className="grow"><b data-notr>{a.customer_name}</b><div className="muted small">{fmtTime(a.starts_at)}{a.service_name ? ' · ' + a.service_name : ''}</div></div>
+              <a className="btn whatsapp small" target="_blank" rel="noopener noreferrer" href={'https://wa.me/' + normPhone(a.customer_phone) + '?text=' + encodeURIComponent(reminderText(a))} onClick={() => markReminded(a)}>
+                <Icon name="chat" size={16} /> Envoyer
+              </a>
+            </div>
+          ))}
+        </Card>
+      )}
+
       <Segmented value={view} onChange={setView} options={[{ id: 'today', label: "Aujourd'hui" }, { id: 'next', label: 'À venir' }, { id: 'past', label: 'Passés' }]} />
 
       {loading ? <div className="loading"><span className="spinner dark" /> Chargement…</div>
@@ -165,7 +187,7 @@ export function Agenda({ goSell }) {
                     {a.deposit > 0 && <div className="small ok-text">Acompte demandé {fmt(a.deposit)}{a.price ? ' · reste ' + fmt(rest) : ''}</div>}
                     {a.notes && <div className="muted small" data-notr>{a.notes}</div>}
                     <div className="rdv-actions">
-                      {a.customer_phone && a.status === 'prevu' && <button type="button" className="chip" onClick={() => setRemind(a)}><Icon name="chat" size={15} /> Rappel</button>}
+                      {a.customer_phone && a.status === 'prevu' && <button type="button" className="chip" onClick={() => setRemind(a)}><Icon name="chat" size={15} /> {a.reminded_at ? 'Rappel envoyé ✓' : 'Rappel'}</button>}
                       {a.status === 'prevu' && <button type="button" className="chip" onClick={() => cash(a)}><Icon name="cash" size={15} /> Encaisser</button>}
                       {a.status === 'prevu' && endOf(a).getTime() < Date.now() && <button type="button" className="chip" onClick={() => setStatus(a, 'absent')}>Absent</button>}
                       {a.status !== 'prevu' && <button type="button" className="chip" onClick={() => setStatus(a, 'prevu')}><Icon name="refresh" size={15} /> Remettre prévu</button>}
@@ -192,7 +214,7 @@ export function Agenda({ goSell }) {
       )}
       {remind && (
         <Sheet title={'Rappel à ' + remind.customer_name} onClose={() => setRemind(null)}>
-          <WhatsAppComposer phone={remind.customer_phone} initial={reminderText(remind)} label="Envoyer le rappel sur WhatsApp" />
+          <WhatsAppComposer phone={remind.customer_phone} initial={reminderText(remind)} label="Envoyer le rappel sur WhatsApp" onSent={() => markReminded(remind)} />
         </Sheet>
       )}
     </div>
