@@ -48,9 +48,11 @@ function blankForm(services) {
     name: '', phone: '', customer_id: null,
     service_id: s ? s.id : '', service_name: '',
     date: isoOf(d), time: pad(d.getHours()) + ':00',
-    duration: String((s && s.duration_min) || 60), price: s ? String(s.price) : '', deposit: '', notes: '', status: 'prevu',
+    duration: String((s && s.duration_min) || 60), price: s ? String(s.price) : '', discount: '', deposit: '', notes: '', status: 'prevu',
   };
 }
+
+const netOf = (a) => Math.max(0, (a.price || 0) - (a.discount || 0));
 
 export function Agenda({ goSell }) {
   const { products, customers, shop } = useShop();
@@ -98,7 +100,7 @@ export function Agenda({ goSell }) {
       id: a.id, name: a.customer_name, phone: a.customer_phone || '', customer_id: a.customer_id,
       service_id: a.service_id || '', service_name: a.service_name || '',
       date: isoOf(d), time: pad(d.getHours()) + ':' + pad(d.getMinutes()),
-      duration: String(a.duration_min), price: String(a.price || ''), deposit: a.deposit ? String(a.deposit) : '', notes: a.notes || '', status: a.status,
+      duration: String(a.duration_min), price: String(a.price || ''), discount: a.discount ? String(a.discount) : '', deposit: a.deposit ? String(a.deposit) : '', notes: a.notes || '', status: a.status,
     });
   }
   async function setStatus(a, status) {
@@ -113,7 +115,9 @@ export function Agenda({ goSell }) {
       name: a.customer_name,
       phone: a.customer_phone || '',
       items: svc ? [{ id: svc.id, qty: 1 }] : [],
-      note: a.deposit > 0 ? 'Acompte de ' + fmt(a.deposit) + ' demandé pour ce rendez-vous : s\'il a déjà été versé, il reste ' + fmt(Math.max(0, (a.price || 0) - a.deposit)) + ' à encaisser.' : '',
+      discount: a.discount > 0 ? a.discount : 0,
+      note: [a.discount > 0 ? 'Remise de ' + fmt(a.discount) + ' du rendez-vous déjà appliquée.' : '',
+        a.deposit > 0 ? 'Acompte de ' + fmt(a.deposit) + ' demandé pour ce rendez-vous : s\'il a déjà été versé, il reste ' + fmt(Math.max(0, netOf(a) - a.deposit)) + ' à encaisser.' : ''].filter(Boolean).join(' '),
     });
   }
   const reminderText = (a) => 'Bonjour ' + a.customer_name + ' 😊 C\'est ' + ((shop && shop.company) || 'nous') + '. Petit rappel de votre rendez-vous'
@@ -122,7 +126,7 @@ export function Agenda({ goSell }) {
   const confirmText = (a) => 'Bonjour ' + a.customer_name + ' 😊 C\'est ' + ((shop && shop.company) || 'nous') + '. Votre rendez-vous'
     + (a.service_name ? ' pour ' + a.service_name : '') + ' est bien noté ' + whenText(a)
     + (a.duration_min ? ' (durée : ' + fmtDuration(a.duration_min) + ')' : '') + '.'
-    + (a.price ? ' Prix : ' + fmt(a.price) + '.' : '')
+    + (a.price ? (a.discount > 0 ? ' Prix : ' + fmt(a.price) + ', avec une remise de ' + fmt(a.discount) + ', soit ' + fmt(netOf(a)) + ' à payer.' : ' Prix : ' + fmt(a.price) + '.') : '')
     + (a.deposit > 0 ? ' Pour confirmer votre rendez-vous, merci de verser un acompte de ' + fmt(a.deposit) + '.' : '')
     + ' À très bientôt !';
 
@@ -142,7 +146,7 @@ export function Agenda({ goSell }) {
           <Card key={g.k} title={dayLabel(g.k)} icon="calendar" tone="violet" className="rdv-day">
             {g.items.map((a) => {
               const st = STATUS[a.status] || STATUS.prevu;
-              const rest = Math.max(0, (a.price || 0) - (a.deposit || 0));
+              const rest = Math.max(0, netOf(a) - (a.deposit || 0));
               return (
                 <div className={'rdv' + (a.status === 'annule' ? ' off' : '')} key={a.id}>
                   <div className="rdv-time" data-notr>
@@ -155,8 +159,9 @@ export function Agenda({ goSell }) {
                       <Pill tone={st.tone}>{st.label}</Pill>
                     </div>
                     <div className="muted small" data-notr>
-                      {[a.service_name, fmtDuration(a.duration_min), a.price ? fmt(a.price) : ''].filter(Boolean).join(' · ')}
+                      {[a.service_name, fmtDuration(a.duration_min), a.price ? fmt(netOf(a)) : ''].filter(Boolean).join(' · ')}
                     </div>
+                    {a.discount > 0 && <div className="small rdv-remise">Remise {fmt(a.discount)} (prix normal {fmt(a.price)})</div>}
                     {a.deposit > 0 && <div className="small ok-text">Acompte demandé {fmt(a.deposit)}{a.price ? ' · reste ' + fmt(rest) : ''}</div>}
                     {a.notes && <div className="muted small" data-notr>{a.notes}</div>}
                     <div className="rdv-actions">
@@ -198,7 +203,7 @@ function AppointmentSheet({ form: f, setForm, services, customers, list, onClose
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [warned, setWarned] = useState('');
-  const set = (k) => (e) => setForm({ ...f, [k]: e.target.value });
+  const set = (k) => (e) => { setForm({ ...f, [k]: e.target.value }); if (k === 'discount' || k === 'deposit' || k === 'price') setErr(''); };
   const svc = services.find((s) => s.id === f.service_id);
   const q = f.name.trim().toLowerCase();
   const sugg = q.length >= 2 && !f.customer_id ? customers.filter((c) => (c.name || '').toLowerCase().includes(q) || normPhone(c.phone).includes(q.replace(/\D/g, '') || '§')).slice(0, 5) : [];
@@ -216,9 +221,12 @@ function AppointmentSheet({ form: f, setForm, services, customers, list, onClose
     const duration = parseInt(f.duration, 10) || 60;
     const price = f.price === '' ? 0 : parseInt(f.price, 10);
     const deposit = f.deposit === '' ? 0 : parseInt(f.deposit, 10);
+    const discount = !f.discount ? 0 : parseInt(f.discount, 10);
     if (isNaN(price) || price < 0) return setErr('Le prix doit être un nombre positif.');
+    if (isNaN(discount) || discount < 0) return setErr('La remise doit être un nombre positif.');
+    if (discount > price) return setErr('La remise ne peut pas dépasser le prix.');
     if (isNaN(deposit) || deposit < 0) return setErr("L'acompte doit être un nombre positif.");
-    if (price && deposit > price) return setErr("L'acompte ne peut pas dépasser le prix.");
+    if (price && deposit > price - discount) return setErr(discount ? "L'acompte ne peut pas dépasser le prix après remise." : "L'acompte ne peut pas dépasser le prix.");
     const serviceName = svc ? svc.name : f.service_name.trim();
     // chevauchement avec un autre rendez-vous prévu
     const end = start.getTime() + duration * 60000;
@@ -233,7 +241,7 @@ function AppointmentSheet({ form: f, setForm, services, customers, list, onClose
     const row = {
       customer_name: name, customer_phone: phone, customer_id: f.customer_id || (match && match.id) || null,
       service_id: svc ? svc.id : null, service_name: serviceName,
-      starts_at: start.toISOString(), duration_min: duration, price, deposit, notes: f.notes.trim(), status: f.status || 'prevu',
+      starts_at: start.toISOString(), duration_min: duration, price, discount, deposit, notes: f.notes.trim(), status: f.status || 'prevu',
     };
     setBusy(true); setErr('');
     const r = f.id ? await sb.from('appointments').update(row).eq('id', f.id).select().single() : await sb.from('appointments').insert(row).select().single();
@@ -292,6 +300,9 @@ function AppointmentSheet({ form: f, setForm, services, customers, list, onClose
           </Field>
           <Field label="Prix (FCFA)"><input type="number" inputMode="numeric" min="0" step="500" value={f.price} onChange={set('price')} placeholder="0" /></Field>
         </div>
+        <Field label="Remise pour la cliente (FCFA)" hint={(() => { const pr = parseInt(f.price, 10) || 0; const d = parseInt(f.discount, 10) || 0; return d > 0 && pr >= d ? 'Prix après remise : ' + fmt(pr - d) : 'Facultatif : montant retiré du prix.'; })()}>
+          <input type="number" inputMode="numeric" min="0" step="500" value={f.discount} onChange={set('discount')} placeholder="0" aria-label="Remise en FCFA" />
+        </Field>
         <Field label="Montant de l'acompte (FCFA)" hint="Facultatif : il sera demandé à la cliente dans le message WhatsApp de confirmation.">
           <input type="number" inputMode="numeric" min="0" step="500" value={f.deposit} onChange={set('deposit')} placeholder="0" />
         </Field>

@@ -61,6 +61,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
         setCart(Object.fromEntries(prefill.items.map((i) => [i.id, i.qty || 1])));
         setCheckout(true);
       }
+      setDiscount(prefill.discount ? String(prefill.discount) : '');
       setRdvNote(prefill.note || '');
       clearPrefill();
     }
