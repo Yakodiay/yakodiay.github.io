@@ -218,7 +218,7 @@ export function PasswordInput({ value, onChange, ...rest }) {
 }
 
 /** Message WhatsApp proposé, modifiable avant l'envoi. */
-export function WhatsAppComposer({ phone, initial, label = 'Envoyer sur WhatsApp' }) {
+export function WhatsAppComposer({ phone, initial, label = 'Envoyer sur WhatsApp', onSent }) {
   const [text, setText] = useState(initial);
   useEffect(() => {
     setText(initial);
@@ -231,7 +231,7 @@ export function WhatsAppComposer({ phone, initial, label = 'Envoyer sur WhatsApp
       <div className="wa-row">
         {text !== initial && <button type="button" className="link muted" onClick={() => setText(initial)}>Remettre le message proposé</button>}
         <a className="btn whatsapp block" target="_blank" rel="noopener noreferrer"
-          href={'https://wa.me/' + num + '?text=' + encodeURIComponent(text)}>
+          href={'https://wa.me/' + num + '?text=' + encodeURIComponent(text)} onClick={() => { if (onSent) onSent(); }}>
           <Icon name="chat" size={18} /> {label}
         </a>
       </div>
