@@ -9,9 +9,10 @@ import { parseProducts, planImport, readTable } from '../lib/importProducts.js';
 import { exportProducts } from '../lib/exports.js';
 import { normName as normText } from '../lib/importProducts.js';
 import { DURATIONS, fmtDuration } from './Agenda.jsx';
+import { CATEGORIES } from '../lib/categories.js';
 
 const MOVE_LABEL = { initial: 'Stock initial', vente: 'Vente', reassort: 'Réapprovisionnement', annulation: 'Annulation', correction: 'Correction', transfert: 'Transfert' };
-const blank = { name: '', price: '', barcode: '', stock: '', photo: '', cost: '', kind: 'product', duration: '60' };
+const blank = { name: '', price: '', barcode: '', stock: '', photo: '', cost: '', kind: 'product', duration: '60', category: '' };
 
 export function Products() {
   const { products, moves, actions, shop, me, staff } = useShop();
@@ -92,7 +93,7 @@ export function Products() {
   }
   function edit(p) {
     setEditing(p);
-    setF({ name: p.name, price: String(p.price), barcode: p.barcode || '', stock: p.stock == null ? '' : String(p.own_stock ?? p.stock), photo: p.photo || '', cost: costs[p.id] == null ? '' : String(costs[p.id]), kind: p.kind === 'service' ? 'service' : 'product', duration: String(p.duration_min || 60) });
+    setF({ name: p.name, price: String(p.price), barcode: p.barcode || '', stock: p.stock == null ? '' : String(p.own_stock ?? p.stock), photo: p.photo || '', cost: costs[p.id] == null ? '' : String(costs[p.id]), kind: p.kind === 'service' ? 'service' : 'product', duration: String(p.duration_min || 60), category: p.category || '' });
     setErr('');
     window.scrollTo(0, 0);
   }
@@ -133,7 +134,7 @@ export function Products() {
     setBusy(true);
     setErr('');
     try {
-      const data = { name, price, barcode, stock, photo: f.photo, kind: isService ? 'service' : 'product', duration_min: isService ? parseInt(f.duration, 10) || 60 : null };
+      const data = { name, price, barcode, stock, photo: f.photo, kind: isService ? 'service' : 'product', duration_min: isService ? parseInt(f.duration, 10) || 60 : null, category: isService ? null : f.category || null };
       let id = editing && editing.id;
       if (editing) {
         await actions.updateProduct(editing.id, data, !isService && stock !== (editing.stock == null ? null : (editing.own_stock ?? editing.stock)));
@@ -212,6 +213,15 @@ export function Products() {
                 </label>
               )}
             </div>
+            {f.kind !== 'service' && (
+              <label className="lf">
+                <span>Catégorie (Yaltris Marché)</span>
+                <select value={f.category} onChange={set('category')} aria-label="Catégorie du produit">
+                  <option value="">Choisir…</option>
+                  {CATEGORIES.filter((c) => c.id !== 'prestations').map((c) => <option key={c.id} value={c.id}>{c.emoji} {c.label}</option>)}
+                </select>
+              </label>
+            )}
             {canCost && (
               <label className="lf">
                 <span>Prix d'achat (FCFA)</span>

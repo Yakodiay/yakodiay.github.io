@@ -9,6 +9,8 @@ import { Scanner } from '../components/Scanner.jsx';
 import { DictateButton } from '../components/Voice.jsx';
 import { canPickContacts, pickContacts } from '../lib/contacts.js';
 import { fmtDuration } from './Agenda.jsx';
+import { isPremium } from '../lib/plans.js';
+import { MarketOrdersBanner } from '../components/MarketOrders.jsx';
 
 const FILTERS = [
   { id: 'all', label: 'Tous' },
@@ -20,7 +22,7 @@ const FILTERS = [
 const PASSAGE = 'Client de passage';
 
 export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked, go }) {
-  const { products, staff, pending, customers, actions, me } = useShop();
+  const { products, staff, pending, customers, actions, me, shop } = useShop();
   const isStaff = me && me.role === 'staff';
   const canDate = !isStaff;
   const minDate = (() => { const d = new Date(); d.setDate(d.getDate() - 7); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
@@ -256,6 +258,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
   }
   return (
     <div className="home">
+      {isPremium(shop) && go && <MarketOrdersBanner go={go} />}
       <div className="section-head">
         <h3>{search.trim() ? 'Résultats' : 'Tous les produits'}</h3>
         <button type="button" className={'round-btn accent small' + (finder ? ' on' : '')} onClick={() => { setFinder(!finder); if (finder) { setSearch(''); setScan(false); } }}

@@ -10,6 +10,8 @@ import { DictateButton, DictateChain, VoiceNote } from '../components/Voice.jsx'
 import { CancelItems } from '../components/CancelItems.jsx';
 import { useBackLayer } from '../lib/backstack.js';
 import { sb } from '../lib/supabase.js';
+import { MarketOrders } from '../components/MarketOrders.jsx';
+import { isPremium } from '../lib/plans.js';
 import { fillGroup, groupMessage, useGroupTemplates } from '../lib/groupMessages.js';
 import { ActionMenu, PressRow, confirmAll } from '../components/LongPress.jsx';
 
@@ -438,8 +440,8 @@ function GroupDelivery({ zone, list }) {
 }
 
 // ---------------------------------------------------------------- Commandes
-function Orders({ openReceipt }) {
-  const { sales, actions } = useShop();
+function Orders({ openReceipt, goSell }) {
+  const { sales, actions, shop } = useShop();
   const toast = useToast();
   const [status, setStatus] = useState('ouvertes');
   const [zone, setZone] = useState('');
@@ -463,6 +465,7 @@ function Orders({ openReceipt }) {
 
   return (
     <div className="stack-lg">
+      {isPremium(shop) && <MarketOrders goSell={goSell} shop={shop} />}
       <Card title="Suivi des commandes" icon="truck" tone="cyan">
         <div className="kpis three">
           {DELIVERY.map((d) => (
@@ -896,7 +899,7 @@ export function Clients({ openReceipt, goSell, intent }) {
         </>
       )}
 
-      {view === 'orders' && <Orders openReceipt={openReceipt} />}
+      {view === 'orders' && <Orders openReceipt={openReceipt} goSell={goSell} />}
 
       {view === 'prospects' && prospect && <ProspectDetail p={prospect} onBack={() => setSelProspect(null)} goSell={goSell} />}
       {view === 'prospects' && !prospect && (

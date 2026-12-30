@@ -7,8 +7,10 @@ import { isTelEmail } from './lib/phone.js';
 import { InstallBanner, UpdateBanner } from './components/AppBanners.jsx';
 import { Shell } from './screens/Shell.jsx';
 import { Vitrine } from './screens/Vitrine.jsx';
+import { Marche } from './screens/Marche.jsx';
 
 const VITRINE = new URLSearchParams(window.location.search).get('b');
+const MARCHE = new URLSearchParams(window.location.search).has('marche');
 
 function Recovery({ onDone }) {
   const toast = useToast();
@@ -46,6 +48,7 @@ class Guard extends Component {
 }
 
 export default function App() {
+  if (MARCHE) return <Guard><ToastProvider><Marche /></ToastProvider></Guard>;
   if (VITRINE) return <Guard><ToastProvider><Vitrine slug={VITRINE} /></ToastProvider></Guard>;
   return <Guard><ShopApp /></Guard>;
 }

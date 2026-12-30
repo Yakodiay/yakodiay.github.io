@@ -43,7 +43,7 @@ async function fetchAllSales() {
 }
 
 // Stock par vendeur : chacun voit SON stock (p.stock) ; le chef voit aussi celui de toute l'équipe (p.holders)
-const PRODUCT_COLS = 'id, shop_id, name, price, barcode, photo, low_stock, archived, created_at, updated_at, kind, duration_min';
+const PRODUCT_COLS = 'id, shop_id, name, price, barcode, photo, low_stock, archived, created_at, updated_at, kind, duration_min, category';
 async function loadProducts(me) {
   const view = await sb.rpc('stock_view');
   if (view.error) {
@@ -330,6 +330,7 @@ export function ShopProvider({ user, children }) {
               photo: p.photo || null,
               stock: p.kind === 'service' ? null : p.stock,
               ...(p.kind === 'service' ? { kind: 'service', duration_min: p.duration_min || null } : {}),
+              ...(p.kind !== 'service' && p.category ? { category: p.category } : {}),
             }).select('id').single(),
           );
           // un vendeur range la quantité saisie dans SON stock
@@ -405,7 +406,7 @@ export function ShopProvider({ user, children }) {
         await q(
           sb
             .from('products')
-            .update({ name: p.name, price: p.price, barcode: p.barcode || null, photo: p.photo || null, ...(p.kind === 'service' ? { duration_min: p.duration_min || null } : {}), updated_at: new Date().toISOString() })
+            .update({ name: p.name, price: p.price, barcode: p.barcode || null, photo: p.photo || null, ...(p.kind === 'service' ? { duration_min: p.duration_min || null } : { category: p.category || null }), updated_at: new Date().toISOString() })
             .eq('id', id),
         );
         if (stockChanged) await q(sb.rpc('set_stock', { p_product_id: id, p_stock: p.stock }));
