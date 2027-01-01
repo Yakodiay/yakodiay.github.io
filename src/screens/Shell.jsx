@@ -13,6 +13,7 @@ import { Agenda } from './Agenda.jsx';
 import { UpdateButton } from '../components/AppBanners.jsx';
 import { GOLD_PRICE, PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink, PLAN_DURATIONS, durationLabel } from '../lib/plans.js';
 import { Button, ErrorText, Field, Icon, PasswordInput, Segmented, Sheet, useToast, SaveButton } from '../components/ui.jsx';
+import { GuidesFlow, GuidesList, TabGuide, WelcomeGuides } from '../components/Guides.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
 import { langInfo } from '../lib/i18n.js';
@@ -650,6 +651,18 @@ function GroupMessageSettings({ f, setF }) {
   );
 }
 
+function GuidesPage() {
+  const { shop } = useShop();
+  const [play, setPlay] = useState(null);
+  return (
+    <>
+      <p className="muted">Courtes vidéos lues à voix haute par votre téléphone (montez le son). Elles suivent ce que vous vendez : {activityOf(shop) === 'services' ? 'prestations' : activityOf(shop) === 'both' ? 'produits et prestations' : 'produits'}.</p>
+      <GuidesList activity={activityOf(shop)} onPlay={setPlay} />
+      {play && <GuidesFlow activity={activityOf(shop)} first={play} onClose={() => setPlay(null)} />}
+    </>
+  );
+}
+
 function Settings({ onClose, unread, startPage, reqCount }) {
   const { shop, sales, products, customers, actions, me } = useShop();
   const isStaff = me && me.role === 'staff';
@@ -728,6 +741,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
     team: { title: 'Équipe et collaborateurs', icon: 'users', color: 'violet' },
     avis: { title: 'Votre avis sur Yaltris', icon: 'star', color: 'pink' },
     trash: { title: 'Corbeille', icon: 'trash', color: 'gray' },
+    guides: { title: "Vidéos d'aide", icon: 'video', color: 'pink' },
   };
   const Row = ({ id, value, children }) => (
     <button type="button" className="set-row" onClick={() => setPage(id)}>
@@ -775,6 +789,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
             </>
           )}
           {page === 'notif' && <NotificationSettings />}
+          {page === 'guides' && <GuidesPage />}
           {page === 'team' && <Team />}
           {page === 'avis' && <FeedbackChat kind="avis" />}
           {page === 'alerts' && (
@@ -920,6 +935,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
         {!isStaff && <Row id="alerts" value={f.inactivity_days + ' j'} />}
       </div>
       <div className="set-group">
+        <Row id="guides" />
         <Row id="lang" value={langInfo().label} />
         {!isStaff && <Row id="data" />}
         <Row id="trash" />
@@ -1203,6 +1219,7 @@ export function Shell() {
           <Paywall onSettings={() => setSettings(true)} />
         ) : (
           <>
+            <TabGuide tab={tab} activity={activityOf(shop)} />
             {tab === 'sale' && <Sell {...shared} prefill={prefill} clearPrefill={() => setPrefill(null)} />}
             {tab === 'sales' && <Summary {...shared} />}
             {tab === 'clients' && <Clients {...shared} intent={intent} />}
@@ -1234,6 +1251,7 @@ export function Shell() {
       )}
       {isAdmin && loaded && <AdminWatcher />}
       {receipt && <ReceiptSheet sale={receipt} onClose={() => setReceipt(null)} />}
+      {loaded && shop && <WelcomeGuides key={shop.user_id} shop={shop} activity={activityOf(shop)} isOwner={isOwner} />}
     </div>
   );
 }

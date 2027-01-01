@@ -1367,3 +1367,39 @@ body.has-install-banner { padding-bottom: 190px; }
 .act-opt.on svg { color: #2563eb; }
 .activity-pick { margin-bottom: 6px; }
 .activity-pick .label { font-size: 15px; }
+
+/* Vidéos d'aide */
+.guide { display: flex; flex-direction: column; gap: 10px; }
+.guide-screen { position: relative; width: min(100%, 240px, 30vh); aspect-ratio: 390 / 844; margin: 0 auto; border-radius: 22px; overflow: hidden; background: #15305a; box-shadow: 0 10px 30px -10px rgba(21,48,90,.5); border: 4px solid #0f172a; }
+.guide-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: guideIn .45s ease, guideZoom 9s ease-in-out forwards; transform-origin: 50% 40%; }
+@keyframes guideIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes guideZoom { from { transform: scale(1); } to { transform: scale(1.04); } }
+.guide-ring { position: absolute; border: 3px solid #f59e0b; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(15,23,42,.28), 0 0 18px rgba(245,158,11,.8); animation: guideRing 1.4s ease-in-out infinite; pointer-events: none; transition: all .45s ease; }
+@keyframes guideRing { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+.guide-start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(15,23,42,.55); color: #fff; border: 0; font: inherit; cursor: pointer; text-align: center; padding: 16px; }
+.guide-start small { opacity: .85; }
+.guide-end { background: rgba(15,23,42,.72); cursor: default; }
+.guide-play { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, #2563eb, #7c3aed); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(37,99,235,.5); }
+.guide-play.ok { background: linear-gradient(135deg, #059669, #10b981); }
+.guide-play svg { fill: currentColor; }
+.guide-text { min-height: 66px; margin: 0; font-size: 16px; line-height: 1.45; font-weight: 600; color: #15305a; text-align: center; }
+.guide-dots { display: flex; justify-content: center; gap: 6px; }
+.guide-dots span { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; }
+.guide-dots span.seen { background: #93c5fd; }
+.guide-dots span.on { background: #2563eb; width: 20px; border-radius: 4px; }
+.guide-ctrl { display: flex; justify-content: center; align-items: center; gap: 14px; }
+.guide-pp { width: 54px; height: 54px; border-radius: 50%; border: 0; background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.guide-pp svg, .guide-thumb svg { fill: currentColor; }
+.guides-list { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+.guide-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; border-radius: 16px; border: 1px solid var(--line, #e5e7eb); background: #fff; font: inherit; color: #15305a; text-align: left; cursor: pointer; }
+.guide-thumb { position: relative; width: 52px; height: 72px; flex: 0 0 auto; border-radius: 10px; overflow: hidden; background: #15305a; }
+.guide-thumb img { width: 100%; height: 100%; object-fit: cover; opacity: .75; }
+.guide-thumb span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; }
+.guide-item-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.guide-item-txt small { color: #64748b; }
+
+.tab-guide { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
+.tab-guide-btn { flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.14); color: #fff; font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.tab-guide-ico { width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #ec4899); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.tab-guide-ico svg { fill: currentColor; }
+.tab-guide-x { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255,255,255,.12); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
