@@ -290,7 +290,7 @@ export const GUIDES = {
   ]
  },
  "collaborateur": {
-  "title": "Ajouter un collaborateur",
+  "title": "Ajouter un collaborateur et partager le stock",
   "icon": "users",
   "steps": [
    {
@@ -381,6 +381,56 @@ export const GUIDES = {
      81.0,
      75.9,
      12.6
+    ]
+   },
+   {
+    "img": "collaborateur-10.jpg",
+    "text": "Ensuite, pour partager votre stock, ouvrez l'onglet Produits et descendez jusqu'à Stock de l'équipe.",
+    "box": [
+     7.9,
+     48.1,
+     84.1,
+     3.8
+    ]
+   },
+   {
+    "img": "collaborateur-11.jpg",
+    "text": "Choisissez ce que vos vendeurs peuvent vendre : rien, tout votre stock, ou seulement les produits que vous cochez, puis touchez Enregistrer le partage. Une vente est retirée d'abord du stock du vendeur, puis du vôtre.",
+    "box": [
+     7.9,
+     24.5,
+     84.1,
+     51.1
+    ]
+   },
+   {
+    "img": "collaborateur-12.jpg",
+    "text": "Vous pouvez aussi confier une quantité précise à un vendeur : choisissez le produit, le vendeur et la quantité.",
+    "box": [
+     7.9,
+     60.9,
+     84.1,
+     5.5
+    ]
+   },
+   {
+    "img": "collaborateur-13.jpg",
+    "text": "Touchez Donner : le stock passe du vôtre au sien. Reprendre le lui retire.",
+    "box": [
+     7.9,
+     67.8,
+     40.5,
+     5.5
+    ]
+   },
+   {
+    "img": "collaborateur-14.jpg",
+    "text": "Chaque mouvement est enregistré dans Derniers mouvements de stock : vous savez toujours qui a quoi.",
+    "box": [
+     3.6,
+     52.1,
+     92.8,
+     34.3
     ]
    }
   ]

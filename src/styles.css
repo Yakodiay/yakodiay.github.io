@@ -1370,7 +1370,7 @@ body.has-install-banner { padding-bottom: 190px; }
 
 /* Vidéos d'aide */
 .guide { display: flex; flex-direction: column; gap: 10px; }
-.guide-screen { position: relative; width: min(100%, 240px, 30vh); aspect-ratio: 390 / 844; margin: 0 auto; border-radius: 22px; overflow: hidden; background: #15305a; box-shadow: 0 10px 30px -10px rgba(21,48,90,.5); border: 4px solid #0f172a; }
+.guide-screen { position: relative; width: min(100%, 230px, 26vh); aspect-ratio: 390 / 844; margin: 0 auto; border-radius: 22px; overflow: hidden; background: #15305a; box-shadow: 0 10px 30px -10px rgba(21,48,90,.5); border: 4px solid #0f172a; }
 .guide-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: guideIn .45s ease, guideZoom 9s ease-in-out forwards; transform-origin: 50% 40%; }
 @keyframes guideIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes guideZoom { from { transform: scale(1); } to { transform: scale(1.04); } }
@@ -1382,7 +1382,7 @@ body.has-install-banner { padding-bottom: 190px; }
 .guide-play { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, #2563eb, #7c3aed); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(37,99,235,.5); }
 .guide-play.ok { background: linear-gradient(135deg, #059669, #10b981); }
 .guide-play svg { fill: currentColor; }
-.guide-text { min-height: 66px; margin: 0; font-size: 16px; line-height: 1.45; font-weight: 600; color: #15305a; text-align: center; }
+.guide-text { min-height: 66px; margin: 0; font-size: 15px; line-height: 1.45; font-weight: 600; color: #15305a; text-align: center; }
 .guide-dots { display: flex; justify-content: center; gap: 6px; }
 .guide-dots span { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; }
 .guide-dots span.seen { background: #93c5fd; }
