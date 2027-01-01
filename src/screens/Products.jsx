@@ -27,7 +27,10 @@ export function Products() {
   }, [canCost]);
   useEffect(() => { loadCosts(); }, [loadCosts]);
   const withServices = !!(shop && shop.sells_services);
-  const stockItems = products.filter((p) => p.kind !== 'service');
+  // « Ce que je vends » : prestations seulement, produits seulement, ou les deux
+  const servicesOnly = withServices && !!shop.services_only;
+  const shown = products.filter((p) => (servicesOnly ? p.kind === 'service' : withServices || p.kind !== 'service'));
+  const stockItems = servicesOnly ? [] : products.filter((p) => p.kind !== 'service');
   const sellers = (staff || []).filter((x) => x.active !== false && x.user_id);
   const [tr, setTr] = useState({ product: '', seller: '', qty: '' });
   const [trErr, setTrErr] = useState('');
@@ -75,7 +78,8 @@ export function Products() {
     return t;
   };
   const toast = useToast();
-  const [f, setF] = useState(blank);
+  const [f, setF] = useState(() => ({ ...blank, kind: servicesOnly ? 'service' : 'product' }));
+  useEffect(() => { setF((x) => (servicesOnly && x.kind !== 'service' ? { ...x, kind: 'service' } : !withServices && x.kind === 'service' ? { ...x, kind: 'product' } : x)); }, [servicesOnly, withServices]);
   const [editing, setEditing] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -86,7 +90,7 @@ export function Products() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   function reset() {
-    setF((x) => ({ ...blank, kind: x.kind === 'service' && withServices ? 'service' : 'product' }));
+    setF((x) => ({ ...blank, kind: servicesOnly || (x.kind === 'service' && withServices) ? 'service' : 'product' }));
     setEditing(null);
     setErr('');
     setScan(false);
@@ -182,7 +186,7 @@ export function Products() {
   return (
     <div className="stack-lg">
       <Card title={f.kind === 'service' ? (editing ? 'Modifier la prestation' : 'Ajouter une prestation') : (editing ? 'Modifier le produit' : 'Ajouter un produit')} icon="tag" tone="cyan">
-        {withServices && !editing && (
+        {withServices && !servicesOnly && !editing && (
           <div className="seg kind-seg" role="tablist" aria-label="Type d'article">
             <button type="button" role="tab" aria-selected={f.kind !== 'service'} className={f.kind !== 'service' ? 'on' : ''} onClick={() => setF({ ...f, kind: 'product' })}>Produit</button>
             <button type="button" role="tab" aria-selected={f.kind === 'service'} className={f.kind === 'service' ? 'on' : ''} onClick={() => setF({ ...f, kind: 'service' })}>Prestation</button>
@@ -270,11 +274,11 @@ export function Products() {
 
       <ImportProducts />
 
-      <Card collapsible title="Catalogue" icon="box" tone="blue" right={<span className="muted">{withServices ? plural(products.length, 'article', 'articles') : plural(products.length, 'produit', 'produits')}</span>}>
-        {!products.length ? (
-          <Empty>Aucun produit pour l'instant. Ajoutez le premier ci-dessus.</Empty>
+      <Card collapsible title="Catalogue" icon="box" tone="blue" right={<span className="muted">{servicesOnly ? plural(shown.length, 'prestation', 'prestations') : withServices ? plural(shown.length, 'article', 'articles') : plural(shown.length, 'produit', 'produits')}</span>}>
+        {!shown.length ? (
+          <Empty>{servicesOnly ? "Aucune prestation pour l'instant. Ajoutez la première ci-dessus." : "Aucun produit pour l'instant. Ajoutez le premier ci-dessus."}</Empty>
         ) : (
-          products.map((p) => (
+          shown.map((p) => (
             <div className="row" key={p.id}>
               <Thumb name={p.name} photo={p.photo} size={44} />
               <div className="grow">
@@ -326,13 +330,13 @@ export function Products() {
         </Card>
       )}
 
-      {isStaff && (
+      {isStaff && !servicesOnly && (
         <Card collapsible defaultOpen={false} title="Partager mon stock" icon="share" tone="violet">
           <ShareMyStock />
         </Card>
       )}
 
-      {!isStaff && (
+      {!isStaff && !servicesOnly && (
         <Card collapsible title="Stock de l'équipe" icon="users" tone="violet">
           <ShareStock />
           {!sellers.length ? (
@@ -369,6 +373,7 @@ export function Products() {
         </Card>
       )}
 
+{!servicesOnly && (
       <Card collapsible defaultOpen={false} title="Derniers mouvements de stock" icon="refresh" tone="violet">
         {!moves.length ? <Empty>Aucun mouvement pour l'instant.</Empty> : moves.slice(0, 15).map((m) => (
           <div className="row" key={m.id}>
@@ -380,6 +385,7 @@ export function Products() {
           </div>
         ))}
       </Card>
+      )}
     </div>
   );
 }
@@ -388,8 +394,9 @@ export function Products() {
 function ImportProducts() {
   const { products, actions, shop } = useShop();
   const withServices = !!(shop && shop.sells_services);
+  const servicesOnly = withServices && !!shop.services_only;
   const [mode, setMode] = useState('product');
-  const svc = withServices && mode === 'service';
+  const svc = servicesOnly || (withServices && mode === 'service');
   const toast = useToast();
   const [plan, setPlan] = useState(null);
   const [fileName, setFileName] = useState('');
@@ -448,7 +455,7 @@ function ImportProducts() {
   const fmtStock = (v) => (v == null ? 'illimité' : v);
   return (
     <Card collapsible defaultOpen={false} title="Importer une liste (Excel, Word, PDF)" icon="upload" tone="green">
-      {withServices && (
+      {withServices && !servicesOnly && (
         <Segmented value={mode} onChange={(m) => { setMode(m); setPlan(null); setFileName(''); setErrors([]); setErr(''); }} options={[{ id: 'product', label: 'Produits' }, { id: 'service', label: 'Prestations' }]} />
       )}
       {svc ? (

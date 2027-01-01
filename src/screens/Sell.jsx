@@ -240,6 +240,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       setCheckout(false);
       setStep('cart');
       openReceipt(sale);
+      if (shop && shop.services_only && shop.sells_services && go) go('agenda'); // prestations seulement : retour à l'Agenda
       toast(sale.pending ? 'Vente gardée sur le téléphone (hors ligne)' : 'Vente enregistrée');
     } catch (e) {
       setErr(errMsg(e));
@@ -326,7 +327,7 @@ export function Sell({ prefill, clearPrefill, openReceipt, unlocked, setUnlocked
       )}
 
       {checkout && createPortal(
-        <Sheet title={step === 'pay' ? 'Paiement' : 'Panier'} onClose={() => { setCheckout(false); setStep('cart'); }}>
+        <Sheet title={step === 'pay' ? 'Paiement' : 'Panier'} onClose={() => { setCheckout(false); setStep('cart'); if (shop && shop.services_only && shop.sells_services && go) go('agenda'); }}>
           {rdvNote && <div className="okmsg" style={{ marginBottom: 10 }}>{rdvNote}</div>}
           {step === 'cart' ? (
           <div className="cart">

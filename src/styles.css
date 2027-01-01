@@ -1349,3 +1349,21 @@ body.has-install-banner { padding-bottom: 190px; }
 .m-shop span { color: #fff; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
 .m-shop .m-initial, .m-group-head .m-initial { display: flex; line-height: 1; color: #fff; text-shadow: none; font-weight: 800; }
 .marche .error { color: #b91c1c; font-weight: 600; }
+
+/* Ce que je vends */
+.set-activity { border-bottom: 0 !important; padding-bottom: 4px !important; }
+.set-activity-seg { padding: 0 14px 12px; }
+.set-activity .set-label { display: flex; flex-direction: column; gap: 2px; }
+.set-activity .set-label small { display: block; font-size: 13px; line-height: 1.35; font-weight: 400; }
+
+/* Création du compte : ce que je vends */
+.activity-pick { display: flex; flex-direction: column; gap: 6px; }
+.activity-pick .label { font-weight: 600; font-size: 14px; }
+.act-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.act-opt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 14px; border: 1.5px solid var(--line, #dfe3ee); background: #fff; font: inherit; color: #15305a; text-align: center; cursor: pointer; }
+.act-opt b { font-size: 13px; line-height: 1.2; }
+.act-opt small { font-size: 11px; line-height: 1.25; color: #6b6880; }
+.act-opt.on { border-color: #2563eb; background: #eef3ff; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+.act-opt.on svg { color: #2563eb; }
+.activity-pick { margin-bottom: 6px; }
+.activity-pick .label { font-size: 15px; }

@@ -303,6 +303,7 @@ export function Login() {
   const [ok, setOk] = useState('');
   const [lostMsg] = useState(() => { try { const v = sessionStorage.getItem('yak-session-lost'); sessionStorage.removeItem('yak-session-lost'); return !!v; } catch { return false; } });
   const [busy, setBusy] = useState(false);
+  const [activity, setActivity] = useState('products'); // « Ce que je vends », choisi à la création du compte
   const [accept, setAccept] = useState(false);
   const [dupOk, setDupOk] = useState('');
   const msgRef = useRef(null);
@@ -317,7 +318,7 @@ export function Login() {
   const remember = () => { lsSet('yak_last_phone', phone.trim()); lsSet('yak_last_company', company.trim()); };
 
   async function doSignup() {
-    const r = await sb.auth.signUp({ email: newTelEmail(phone), password: pwd, options: { data: { company: company.trim(), phone: telNorm(phone) } } });
+    const r = await sb.auth.signUp({ email: newTelEmail(phone), password: pwd, options: { data: { company: company.trim(), phone: telNorm(phone), activity } } });
     if (r.error) {
       const m = (r.error.message || '').toLowerCase();
       if (m.includes('sms') || m.includes('code')) throw new Error('Validez d\'abord le code reçu.');
@@ -414,6 +415,25 @@ export function Login() {
       ) : (
       <form className="login-card" onSubmit={submit} noValidate>
         <h2>{title}</h2>
+        {mode === 'signup' && step === 'form' && (
+          <div className="field activity-pick">
+            <span className="label">Ce que je vends</span>
+            <div className="act-opts" role="radiogroup" aria-label="Ce que je vends">
+              {[
+                ['products', 'box', 'Des produits', 'Caisse, stock, catalogue'],
+                ['services', 'calendar', 'Des prestations', 'Coiffure, beauté, soins… avec agenda'],
+                ['both', 'tag', 'Les deux', 'Produits et prestations'],
+              ].map(([id, ico, label, sub]) => (
+                <button key={id} type="button" role="radio" aria-checked={activity === id} className={'act-opt' + (activity === id ? ' on' : '')} onClick={() => setActivity(id)}>
+                  <Icon name={ico} size={20} />
+                  <b>{label}</b>
+                  <small>{sub}</small>
+                </button>
+              ))}
+            </div>
+            <small className="muted">Vous pourrez le changer plus tard dans les Réglages.</small>
+          </div>
+        )}
         <Field label="Nom de l'entreprise">
           <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Ex. Madeyla Boutique" autoComplete="organization" disabled={step === 'code'} />
         </Field>

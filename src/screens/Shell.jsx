@@ -12,7 +12,7 @@ import { Purchases } from './Purchases.jsx';
 import { Agenda } from './Agenda.jsx';
 import { UpdateButton } from '../components/AppBanners.jsx';
 import { GOLD_PRICE, PAY_NUMBER, PREMIUM_PRICE, PRO_EMAIL, PRO_PRICE, PRO_WHATSAPP, isPremium, planInfo, promoName, promoPrice, waveLink, PLAN_DURATIONS, durationLabel } from '../lib/plans.js';
-import { Button, ErrorText, Field, Icon, PasswordInput, Sheet, useToast, SaveButton } from '../components/ui.jsx';
+import { Button, ErrorText, Field, Icon, PasswordInput, Segmented, Sheet, useToast, SaveButton } from '../components/ui.jsx';
 import { ReceiptSheet } from '../components/ReceiptSheet.jsx';
 import { LangPicker } from '../components/LangPicker.jsx';
 import { langInfo } from '../lib/i18n.js';
@@ -246,6 +246,13 @@ function NotifWatcher() {
   return null;
 }
 
+// « Ce que je vends » : produits seulement, prestations seulement, ou les deux
+export const activityOf = (shop) => (!shop || !shop.sells_services ? 'products' : shop.services_only ? 'services' : 'both');
+const ACTIVITY_HELP = {
+  products: 'Produits seulement : caisse, stock et catalogue de produits',
+  services: 'Prestations seulement (coiffure, beauté, soins…) : agenda de rendez-vous, sans onglet Ventes',
+  both: 'Produits et prestations, avec un agenda de rendez-vous',
+};
 const TABS = [
   { id: 'sale', label: 'Ventes', icon: 'sale' },
   { id: 'products', label: 'Produits', icon: 'box' },
@@ -888,14 +895,22 @@ function Settings({ onClose, unread, startPage, reqCount }) {
         <div className="set-group">
           <Row id="plan" value={planValue}>Abonnement</Row>
           <Row id="vitrine" value={vitrineState}>Vitrine</Row>
-          <label className="set-row set-switch">
-            <span className="set-ico violet"><Icon name="calendar" size={18} /></span>
-            <span className="set-label">Je vends aussi des prestations<small className="muted set-sub">Coiffure, beauté, couture, soins… avec un agenda de rendez-vous</small></span>
-            <input type="checkbox" className="switch" checked={!!(shop && shop.sells_services)} onChange={async (e) => {
-              const on = e.target.checked;
-              try { await actions.updateShop({ sells_services: on }); toast(on ? 'Prestations et Agenda activés' : 'Prestations désactivées'); } catch (x) { toast(errMsg(x)); }
-            }} aria-label="Je vends aussi des prestations" />
-          </label>
+          <div className="set-row set-activity">
+            <span className="set-ico violet"><Icon name="tag" size={18} /></span>
+            <span className="set-label">Ce que je vends<small className="muted set-sub">{ACTIVITY_HELP[activityOf(shop)]}</small></span>
+          </div>
+          <div className="set-activity-seg">
+            <Segmented value={activityOf(shop)} onChange={async (v) => {
+              const cur = activityOf(shop);
+              if (v === cur) return;
+              if (v === 'products' && !window.confirm('Passer en « Produits » : vos prestations et l\'Agenda seront masqués (rien n\'est supprimé, vous pourrez revenir). Continuer ?')) return;
+              if (v === 'services' && !window.confirm('Passer en « Prestations » : l\'onglet Ventes et vos produits seront masqués (rien n\'est supprimé, vous pourrez revenir). Continuer ?')) return;
+              try {
+                await actions.updateShop({ sells_services: v !== 'products', services_only: v === 'services' });
+                toast(v === 'services' ? 'Mode Prestations : Agenda et catalogue de prestations' : v === 'products' ? 'Mode Produits' : 'Produits et prestations activés');
+              } catch (x) { toast(/services_only|schema cache/i.test(String(x && x.message)) ? 'Mise à jour en cours : réessayez dans quelques minutes.' : errMsg(x)); }
+            }} options={[{ id: 'products', label: 'Produits' }, { id: 'services', label: 'Prestations' }, { id: 'both', label: 'Les deux' }]} />
+          </div>
         </div>
       )}
       <div className="set-group">
@@ -931,9 +946,13 @@ export function Shell() {
   // le vendeur a sa propre synthèse ; le chef voit celle de toute l'équipe ; « Pro Max » aux créateurs de Yaltris
   // « Je vends aussi des prestations » : l'onglet Produits devient Catalogue et l'onglet Agenda (rendez-vous) apparaît
   const withServices = !!(shop && shop.sells_services);
-  const tabsList = withServices
-    ? TABS.flatMap((t) => (t.id === 'products' ? [{ ...t, label: 'Catalogue' }] : t.id === 'clients' ? [t, { id: 'agenda', label: 'Agenda', icon: 'calendar' }] : [t]))
-    : TABS;
+  const servicesOnly = activityOf(shop) === 'services';
+  // prestations seulement : pas d'onglet Ventes, l'Agenda passe en premier (l'encaissement se fait depuis un rendez-vous)
+  const tabsList = servicesOnly
+    ? [{ id: 'agenda', label: 'Agenda', icon: 'calendar' }, ...TABS.filter((t) => t.id !== 'sale').map((t) => (t.id === 'products' ? { ...t, label: 'Prestations', icon: 'tag' } : t))]
+    : withServices
+      ? TABS.flatMap((t) => (t.id === 'products' ? [{ ...t, label: 'Catalogue' }] : t.id === 'clients' ? [t, { id: 'agenda', label: 'Agenda', icon: 'calendar' }] : [t]))
+      : TABS;
   const baseTabs = me && me.role === 'staff' ? tabsList.map((t) => (t.id === 'sales' ? { ...t, label: 'Ma synthèse' } : t)) : [...tabsList, { id: 'purchases', label: 'Achats', icon: 'cart' }];
   const tabs = isAdmin ? [...baseTabs, { id: 'admin', label: 'Pro Max', icon: 'shield' }] : baseTabs;
   const alerts = useClientAlerts();
@@ -1117,6 +1136,12 @@ export function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [tab]);
+  // « Ce que je vends » change : on quitte un onglet qui n'existe plus (Ventes en mode Prestations, Agenda en mode Produits)
+  useEffect(() => {
+    if (!loaded) return;
+    if (servicesOnly && tab === 'sale' && !prefill) setTab('agenda');
+    else if (!withServices && tab === 'agenda') setTab('sale');
+  }, [loaded, servicesOnly, withServices]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const s = SYNC[sync] || SYNC.ok;
   const shared = {

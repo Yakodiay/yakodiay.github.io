@@ -139,7 +139,13 @@ export function ShopProvider({ user, children }) {
           shop = await q(
             sb
               .from('shops')
-              .insert({ user_id: user.id, company: (user.user_metadata && user.user_metadata.company) || '' })
+              .insert({
+                user_id: user.id,
+                company: (user.user_metadata && user.user_metadata.company) || '',
+                // « Ce que je vends », choisi à la création du compte (modifiable dans les Réglages)
+                ...(user.user_metadata && user.user_metadata.activity && user.user_metadata.activity !== 'products'
+                  ? { sells_services: true, services_only: user.user_metadata.activity === 'services' } : {}),
+              })
               .select()
               .single(),
           );
