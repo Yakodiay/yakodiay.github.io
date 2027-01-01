@@ -149,7 +149,7 @@ export function WelcomeGuides({ shop, activity, isOwner }) {
 }
 
 /** Petit bouton « Voir la vidéo » en haut de chaque onglet concerné (masquable). */
-const TAB_GUIDE = { sale: 'vente', clients: 'synthese', sales: 'synthese', agenda: 'prestation' };
+const TAB_GUIDE = { sale: 'vente', clients: 'synthese', sales: 'synthese', agenda: 'prestation', team: 'collaborateur' };
 export function TabGuide({ tab, activity }) {
   const id = tab === 'products' ? (activity === 'services' ? 'prestation' : 'produit') : TAB_GUIDE[tab];
   const key = 'yak_guide_hide_' + id;
@@ -160,7 +160,7 @@ export function TabGuide({ tab, activity }) {
   return (
     <>
       {!hidden && (
-        <div className="tab-guide">
+        <div className={'tab-guide' + (tab === 'team' ? ' light' : '')}>
           <button type="button" className="tab-guide-btn" onClick={() => setPlay(true)}>
             <span className="tab-guide-ico"><Icon name="play" size={14} /></span>
             <span>Vidéo : {GUIDES[id].title}</span>

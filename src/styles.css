@@ -1403,3 +1403,6 @@ body.has-install-banner { padding-bottom: 190px; }
 .tab-guide-ico { width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #ec4899); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
 .tab-guide-ico svg { fill: currentColor; }
 .tab-guide-x { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255,255,255,.12); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+
+.tab-guide.light .tab-guide-btn { background: #eef3ff; border-color: #c7d7fe; color: #15305a; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.tab-guide.light .tab-guide-x { background: #eef2f7; color: #475569; }

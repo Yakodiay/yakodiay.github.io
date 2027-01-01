@@ -790,7 +790,7 @@ function Settings({ onClose, unread, startPage, reqCount }) {
           )}
           {page === 'notif' && <NotificationSettings />}
           {page === 'guides' && <GuidesPage />}
-          {page === 'team' && <Team />}
+          {page === 'team' && <><TabGuide tab="team" activity={activityOf(shop)} /><Team /></>}
           {page === 'avis' && <FeedbackChat kind="avis" />}
           {page === 'alerts' && (
             <>

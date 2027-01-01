@@ -288,14 +288,110 @@ export const GUIDES = {
     "box": null
    }
   ]
+ },
+ "collaborateur": {
+  "title": "Ajouter un collaborateur",
+  "icon": "users",
+  "steps": [
+   {
+    "img": "collaborateur-1.jpg",
+    "text": "Pour ajouter un collaborateur, touchez la roue des Réglages, en haut à droite.",
+    "box": [
+     86.2,
+     1.7,
+     9.7,
+     4.5
+    ]
+   },
+   {
+    "img": "collaborateur-2.jpg",
+    "text": "Ouvrez Équipe et collaborateurs.",
+    "box": [
+     4.4,
+     68.3,
+     91.3,
+     7.6
+    ]
+   },
+   {
+    "img": "collaborateur-3.jpg",
+    "text": "Touchez Ajouter un collaborateur.",
+    "box": [
+     12.1,
+     70.5,
+     75.9,
+     5.5
+    ]
+   },
+   {
+    "img": "collaborateur-4.jpg",
+    "text": "Écrivez son nom, par exemple Moussa Diallo.",
+    "box": [
+     12.1,
+     52.8,
+     75.9,
+     5.5
+    ]
+   },
+   {
+    "img": "collaborateur-5.jpg",
+    "text": "Indiquez son numéro de téléphone : c'est avec ce numéro qu'il se connectera.",
+    "box": [
+     12.1,
+     58.7,
+     75.9,
+     5.5
+    ]
+   },
+   {
+    "img": "collaborateur-6.jpg",
+    "text": "Choisissez un mot de passe provisoire. Il devra le changer à sa première connexion.",
+    "box": [
+     12.1,
+     64.6,
+     75.9,
+     5.5
+    ]
+   },
+   {
+    "img": "collaborateur-7.jpg",
+    "text": "Touchez Créer le compte.",
+    "box": [
+     51.3,
+     70.5,
+     36.7,
+     5.5
+    ]
+   },
+   {
+    "img": "collaborateur-8.jpg",
+    "text": "Le compte est prêt ! Touchez Lui envoyer par WhatsApp : il reçoit le lien de l'appli, son numéro et son mot de passe.",
+    "box": [
+     12.1,
+     54.9,
+     75.9,
+     13.8
+    ]
+   },
+   {
+    "img": "collaborateur-9.jpg",
+    "text": "Votre collaborateur apparaît dans l'équipe. Il vend avec son propre compte, et vous suivez ses ventes dans la Synthèse.",
+    "box": [
+     12.1,
+     81.0,
+     75.9,
+     12.6
+    ]
+   }
+  ]
  }
 };
 
 /** Vidéos proposées selon « Ce que je vends ». */
 export function guidesFor(activity) {
-  if (activity === 'services') return ['prestation', 'synthese'];
-  if (activity === 'both') return ['produit', 'vente', 'prestation', 'synthese'];
-  return ['produit', 'vente', 'synthese'];
+  if (activity === 'services') return ['prestation', 'synthese', 'collaborateur'];
+  if (activity === 'both') return ['produit', 'vente', 'prestation', 'synthese', 'collaborateur'];
+  return ['produit', 'vente', 'synthese', 'collaborateur'];
 }
 /** Durée approximative d'une vidéo (lecture à voix haute). */
 export const guideSeconds = (id) => Math.round(GUIDES[id].steps.reduce((s, st) => s + Math.max(4, st.text.split(' ').length / 2.6 + 1), 0));
